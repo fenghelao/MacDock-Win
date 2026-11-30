@@ -13,8 +13,9 @@
   let { item, isOverlay = false }: Props = $props();
 
   const windows = $derived(getWindowsForItem(item, windowsState.dockWindows));
+  const allWindows = $derived(getWindowsForItem(item, interactables.value));
   const runningInBackground = $derived(
-    windows.length === 0 && (dockTrayState.isRunning(item) || getWindowsForItem(item, interactables.value).length > 0),
+    windows.length === 0 && (dockTrayState.isRunning(item) || allWindows.length > 0),
   );
   const settings = $derived(settingsState.value as any);
   const showAsSeparatedItems = $derived(settings?.splitWindows);
@@ -30,5 +31,5 @@
     {/each}
   </div>
 {:else}
-  <UserApplicationItem {item} {windows} {runningInBackground} />
+  <UserApplicationItem {item} {windows} badgeWindows={allWindows} {runningInBackground} />
 {/if}

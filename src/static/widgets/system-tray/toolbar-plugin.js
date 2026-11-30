@@ -36,6 +36,8 @@ const items = trayIcons
       content: Image({
         path: icon.iconPath,
         version: icon.iconImageHash,
+        fallbackAppPath: icon.executablePath,
+        fallbackIcon: "TbAppWindow",
         // single color glyphs drawn for the taskbar theme, tinted by the theme instead
         isMask: icon.isGlyph,
       }),

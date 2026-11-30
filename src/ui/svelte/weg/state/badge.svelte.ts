@@ -4,6 +4,7 @@ import { invoke, SeelenCommand, SeelenEvent, subscribe } from "@seelen-ui/lib";
 import { BadgeGlyph, type UserAppWindow } from "@seelen-ui/lib/types";
 import type { IconName } from "libs/ui/icons";
 import { lazyRune } from "libs/ui/svelte/utils";
+import { selectDockBadge } from "./badge.ts";
 
 const notifications = lazyRune(() => invoke(SeelenCommand.GetNotifications));
 let notificationsLoaded = $state(false);
@@ -26,9 +27,6 @@ function getGlyphIconName(glyph: BadgeGlyph) {
       return "TbRefresh";
     case BadgeGlyph.Alarm:
       return "IoAlarm";
-    case BadgeGlyph.Alert:
-    case BadgeGlyph.Attention:
-      return "IoAlert";
     case BadgeGlyph.Available:
       return "var(--color-green-400)";
     case BadgeGlyph.Away:
@@ -37,8 +35,6 @@ function getGlyphIconName(glyph: BadgeGlyph) {
       return "var(--color-red-400)";
     case BadgeGlyph.Error:
       return "IoClose";
-    case BadgeGlyph.NewMessage:
-      return "IoMail";
     case BadgeGlyph.Paused:
       return "IoPause";
     case BadgeGlyph.Playing:
@@ -47,24 +43,24 @@ function getGlyphIconName(glyph: BadgeGlyph) {
       return "IoBan";
     case BadgeGlyph.None:
     case BadgeGlyph.Unknown:
+    case BadgeGlyph.Alert:
+    case BadgeGlyph.Attention:
+    case BadgeGlyph.NewMessage:
       return "";
   }
 }
 
 type Badge =
   | { type: "count"; count: number }
+  | { type: "dot" }
   | { type: "color"; color: string }
   | { type: "icon"; name: IconName }
   | { type: "image"; src: string };
 
 export function getBadge(item: AppOrFileWegItem, windows: UserAppWindow[]): Badge | null {
-  const badgeValue = windows.find((w) => w.badgeValue)?.badgeValue;
-  if (badgeValue) {
-    if (typeof badgeValue === "number") {
-      return { type: "count", count: Math.min(badgeValue, 99) };
-    }
-
-    const iconName = getGlyphIconName(badgeValue);
+  const badge = selectDockBadge(item.umid, windows, notificationsLoaded ? notifications.value : []);
+  if (badge?.type === "glyph") {
+    const iconName = getGlyphIconName(badge.glyph);
     if (iconName) {
       if (iconName.startsWith("var")) {
         return { type: "color", color: iconName };
@@ -73,24 +69,12 @@ export function getBadge(item: AppOrFileWegItem, windows: UserAppWindow[]): Badg
     }
   }
 
-  const winWithBadge = windows
-    .toSorted((a, b) => b.badgeUpdatedAt - a.badgeUpdatedAt)
-    .find((a) => a.badgeIconPath);
-  if (winWithBadge && winWithBadge.badgeIconPath && winWithBadge.badgeUpdatedAt) {
+  if (badge?.type === "image") {
     return {
       type: "image",
-      src: convertFileSrc(winWithBadge.badgeIconPath) + `?v=${winWithBadge.badgeUpdatedAt}`,
+      src: convertFileSrc(badge.path) + `?v=${badge.updatedAt}`,
     };
   }
 
-  if (!notificationsLoaded) {
-    return null;
-  }
-
-  const notificationsCount = notifications.value.filter((n) => n.appUmid === item.umid).length;
-  if (notificationsCount) {
-    return { type: "count", count: Math.min(notificationsCount, 99) };
-  }
-
-  return null;
+  return badge?.type === "dot" || badge?.type === "count" ? badge : null;
 }

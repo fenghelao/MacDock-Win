@@ -37,4 +37,6 @@ trash_bin:
   item_count: '{{0}} items'
   label: Recycle Bin
 weg:
+  badge_count: '{{0}}, {{1}} unread'
+  badge_dot: '{{0}}, new activity'
   empty: No items to show

@@ -3,7 +3,7 @@
   import { convertFileSrc } from "@tauri-apps/api/core";
   import { invoke, SeelenCommand } from "@seelen-ui/lib";
   import { createSortable } from "@dnd-kit/svelte/sortable";
-  import { MissingIcon } from "libs/ui/svelte/components/Icon";
+  import { FileIcon, MissingIcon } from "libs/ui/svelte/components/Icon";
   import Icon from "libs/ui/svelte/components/Icon/Icon.svelte";
 
   interface Props {
@@ -12,6 +12,15 @@
   }
 
   let { item, index }: Props = $props();
+
+  const iconSrc = $derived(
+    item.iconPath ? `${convertFileSrc(item.iconPath)}?hash=${item.iconImageHash ?? "null"}` : "",
+  );
+  let failedIconSrc = $state("");
+
+  $effect(() => {
+    if (iconSrc) failedIconSrc = "";
+  });
 
   const sortable = createSortable({
     get id() {
@@ -92,20 +101,19 @@
     }}
   >
     <div class="system-tray-item-icon-box">
-      {#if !!item.iconPath}
-        {#if item.isGlyph}
-          <!-- single color glyph drawn for the taskbar theme, tinted by the theme instead -->
-          <span
-            class="system-tray-item-icon system-tray-item-icon-glyph"
-            style:--icon-url={`url("${convertFileSrc(item.iconPath)}?hash=${item.iconImageHash || "null"}")`}
-          ></span>
-        {:else}
-          <img
-            class="system-tray-item-icon"
-            src={convertFileSrc(item.iconPath) + `?hash=${item.iconImageHash || "null"}`}
-            alt=""
-          />
-        {/if}
+      {#if iconSrc && iconSrc !== failedIconSrc}
+        {#key iconSrc}
+          {#if item.isGlyph}
+            <!-- single color glyph drawn for the taskbar theme, tinted by the theme instead -->
+            <span class="system-tray-item-icon system-tray-item-icon-glyph" style:--icon-url={`url("${iconSrc}")`}>
+              <img src={iconSrc} alt="" hidden onerror={() => (failedIconSrc = iconSrc)} />
+            </span>
+          {:else}
+            <img class="system-tray-item-icon" src={iconSrc} alt="" onerror={() => (failedIconSrc = iconSrc)} />
+          {/if}
+        {/key}
+      {:else if item.executablePath}
+        <FileIcon class="system-tray-item-icon" path={item.executablePath} />
       {:else}
         <MissingIcon class="system-tray-item-icon" />
       {/if}

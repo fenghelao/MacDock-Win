@@ -33,6 +33,8 @@ const EvaluatedImagePropsSchema = z.object({
   version: z.union([z.string(), z.number()]).nullish(),
   /** use the image as alpha mask tinted with the text color (single color glyphs) */
   isMask: z.boolean().nullish(),
+  fallbackAppPath: z.string().nullish(),
+  fallbackIcon: z.string().nullish(),
 });
 
 export type EvaluatedButtonProps = z.infer<typeof EvaluatedButtonPropsSchema>;

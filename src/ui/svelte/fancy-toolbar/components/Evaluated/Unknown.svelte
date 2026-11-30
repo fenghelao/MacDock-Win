@@ -15,6 +15,12 @@
   let { content, parentId }: Props = $props();
 
   const parsed = $derived(parseComponent(content));
+  const src = $derived(parsed?.kind === ObjectComponentKind.Image ? imageSrc(parsed.props) : "");
+  let failedImageSrc = $state("");
+
+  $effect(() => {
+    if (src !== "") failedImageSrc = "";
+  });
 
   function imageSrc(props: {
     path?: string | null;
@@ -45,10 +51,24 @@
   {:else if parsed.kind === ObjectComponentKind.AppIcon}
     <FileIcon path={parsed.props.path} umid={parsed.props.umid} />
   {:else if parsed.kind === ObjectComponentKind.Image}
-    {#if parsed.props.isMask}
-      <span class="ft-image-mask" style:--image-url={`url("${imageSrc(parsed.props)}")`}></span>
+    {#if !src || failedImageSrc === src}
+      {#if parsed.props.fallbackAppPath}
+        <FileIcon path={parsed.props.fallbackAppPath} />
+      {:else if parsed.props.fallbackIcon}
+        <Icon iconName={parsed.props.fallbackIcon as IconName} />
+      {/if}
     {:else}
-      <img src={imageSrc(parsed.props)} alt="" />
+      {#key src}
+        {#if parsed.props.isMask}
+          <span class="ft-image-mask" style:--image-url={`url("${src}")`}>
+            {#if parsed.props.fallbackAppPath || parsed.props.fallbackIcon}
+              <img {src} alt="" hidden onerror={() => (failedImageSrc = src)} />
+            {/if}
+          </span>
+        {:else}
+          <img {src} alt="" onerror={() => (failedImageSrc = src)} />
+        {/if}
+      {/key}
     {/if}
   {:else if parsed.kind === ObjectComponentKind.Button}
     <Button {parentId} {...parsed.props} />

@@ -10,6 +10,7 @@ plugin:
   tooltip: |-
     return user.displayName;
   template: |-
-    return [Image({ path: user.profilePicturePath }), ' ', user.displayName];
+    const avatar = Image({ path: user.profilePicturePath, fallbackIcon: "FaRegCircleUser" });
+    return [avatar, ' ', user.displayName];
   onClickV2: |-
     trigger("@seelen/user-menu");

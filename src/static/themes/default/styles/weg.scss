@@ -115,6 +115,7 @@
     top: 0;
     right: 0;
     translate: 25% -25%;
+    pointer-events: none;
 
     display: flex;
     align-items: center;
@@ -129,6 +130,21 @@
     color: var(--slu-std-ui-fg-color);
     font-size: 0.625rem;
     font-weight: 600;
+
+    &[data-kind="count"],
+    &[data-kind="dot"] {
+      background-color: var(--color-red-600);
+      color: var(--slu-std-bg-color);
+    }
+
+    &[data-kind="count"] {
+      padding-inline: var(--spacing-2xs);
+    }
+
+    &[data-kind="dot"] {
+      height: 9px;
+      min-width: 9px;
+    }
 
     &:has(img) {
       background-color: transparent;

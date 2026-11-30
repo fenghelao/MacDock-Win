@@ -16,14 +16,15 @@
   interface Props {
     item: AppOrFileWegItem;
     windows: UserAppWindow[];
+    badgeWindows?: UserAppWindow[];
     runningInBackground?: boolean;
   }
 
-  let { item, windows, runningInBackground = false }: Props = $props();
+  let { item, windows, badgeWindows, runningInBackground = false }: Props = $props();
 
   const settings = $derived(settingsState.value as any);
 
-  const badge = $derived(getBadge(item, windows));
+  const badge = $derived(getBadge(item, badgeWindows ?? windows));
 
   const itemLabel = $derived(
     settings?.showWindowTitle && windows.length ? windows[0]!.title : null,
@@ -104,6 +105,11 @@
     role="menuitem"
     tabindex="0"
     class="weg-item"
+    aria-label={badge?.type === "count"
+    ? $t("weg.badge_count", { "0": itemLabel ?? item.displayName, "1": String(badge.count) })
+    : badge?.type === "dot"
+    ? $t("weg.badge_dot", { "0": itemLabel ?? item.displayName })
+    : undefined}
     data-magnifiable={itemLabel ? undefined : ""}
     data-tooltip={windows.length ? undefined : item.displayName}
     data-tooltip-origin-y={settingsState.tooltipOrigin.y}
@@ -130,9 +136,9 @@
   </div>
 
   {#if badge}
-    <div class="weg-item-badge" transition:CssHandled>
+    <div class="weg-item-badge" data-kind={badge.type} transition:CssHandled aria-hidden="true">
       {#if badge.type === "count"}
-        {badge.count}
+        {badge.count > 99 ? "99+" : badge.count}
       {:else if badge.type === "color"}
         <div class="weg-item-badge-color" style:background-color={badge.color}></div>
       {:else if badge.type === "icon"}
