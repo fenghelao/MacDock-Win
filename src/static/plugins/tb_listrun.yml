@@ -5,17 +5,7 @@ metadata:
 icon: LuSearch
 target: "@seelen/fancy-toolbar"
 plugin:
-  scopes:
-    - Tray
+  scopes: []
   template: 'return "ListRun";'
   onClick: |-
-    const listRunIcon = trayIcons.find((entry) => {
-      const path = entry.executablePath.toLowerCase();
-      return (path.endsWith("\\listrun.exe") || path.endsWith("/listrun.exe")) &&
-        entry.isVisible && entry.windowHandle != null && entry.uid != null && entry.callbackMessage;
-    });
-    if (listRunIcon) {
-      invoke(SeelenCommand.SendSystemTrayIconAction, { id: listRunIcon.sessionId, action: "LeftClick" });
-    } else {
-      open("shell:AppsFolder\\com.listrun.app");
-    }
+    invoke(SeelenCommand.OpenListRun);

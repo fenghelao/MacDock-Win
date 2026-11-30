@@ -8,6 +8,7 @@ const ALLOWED_COMMANDS = [
   SeelenCommand.SwitchWorkspace,
   SeelenCommand.SetVolumeLevel,
   SeelenCommand.OpenFile,
+  SeelenCommand.OpenListRun,
   SeelenCommand.MediaPrev,
   SeelenCommand.MediaNext,
   SeelenCommand.MediaTogglePlayPause,

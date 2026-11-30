@@ -3,6 +3,7 @@ use std::{fs::create_dir, path::PathBuf};
 use slu_utils::{checksums::CheckSums, signature::sign_minisign};
 
 fn main() {
+    println!("cargo:rerun-if-changed=static");
     let _ = create_dir("gen");
 
     let mut checksums = CheckSums::new();

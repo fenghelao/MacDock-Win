@@ -234,6 +234,11 @@ slu_commands_declaration! {
         @webview()
         @fallible()
         open_file(path: String), // String is used here as explorer can open uris too
+    OpenListRun =
+        @webview()
+        @async()
+        @fallible()
+        open_list_run(),
     SelectFileOnExplorer =
         @fallible()
         select_file_on_explorer(path: std::path::PathBuf),

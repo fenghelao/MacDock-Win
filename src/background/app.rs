@@ -100,6 +100,7 @@ impl SeelenUI {
         start_discord_rpc()?;
 
         initialize_user_resources_watcher()?;
+        crate::listrun::start_bundled();
 
         let widgets = RESOURCES.widgets();
         let widget_refs: Vec<_> = widgets.iter().map(|w| w.as_ref()).collect();
