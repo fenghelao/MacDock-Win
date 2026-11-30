@@ -1,0 +1,12 @@
+id: "@fenghelao/macos-glass"
+metadata:
+  displayName: !extend i18n/display_name.yml
+  description: !extend i18n/description.yml
+  tags:
+    - weg
+    - toolbar
+    - apps-menu
+styles:
+  "@seelen/weg": !include styles/weg.scss
+  "@seelen/fancy-toolbar": !include styles/fancy-toolbar.scss
+  "@seelen/apps-menu": !include styles/apps-menu.scss
