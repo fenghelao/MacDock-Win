@@ -1,6 +1,8 @@
 import { invoke, SeelenCommand, Widget } from "@seelen-ui/lib";
+import { SystrayIconAction } from "@seelen-ui/lib/types";
 import type { ContextMenu, ContextMenuItem, UserAppWindow, WidgetId } from "@seelen-ui/lib/types";
 import type { AppOrFileWegItem } from "./types.ts";
+import { findDockTrayIcon, getDockTrayExecutable } from "./dockTray.ts";
 import { dockStateActions } from "./state/items.svelte.ts";
 import { fullSettings } from "./state/settings.svelte.ts";
 import { iconPackManager } from "libs/ui/svelte/components/Icon/index.ts";
@@ -150,6 +152,22 @@ export function getUserApplicationContextMenu(
   }
 
   return { identifier, items };
+}
+
+export async function openDockItem(item: AppOrFileWegItem) {
+  const executable = getDockTrayExecutable(item);
+  if (executable) {
+    const icons = await invoke(SeelenCommand.GetSystemTrayIcons);
+    const icon = findDockTrayIcon(executable, icons);
+    if (icon) {
+      return invoke(SeelenCommand.SendSystemTrayIconAction, {
+        id: icon.sessionId,
+        action: SystrayIconAction.LeftClick,
+      });
+    }
+  }
+
+  return launchItem(item, false);
 }
 
 export function launchItem(item: AppOrFileWegItem, elevated: boolean) {

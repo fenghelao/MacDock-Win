@@ -16,9 +16,9 @@ use std::{
 };
 
 use seelen_core::{
-    Rect,
+    Point, Rect,
     handlers::SeelenEvent,
-    resource::ResourceId,
+    resource::{ResourceId, WidgetId},
     state::{
         Alignment, WidgetDebugInfo, WidgetInstanceMode, WidgetStatus, WidgetTriggerPayload,
         context_menu::ContextMenu, dialog::Dialog,
@@ -36,6 +36,8 @@ use crate::{
     utils::{atomic_write_file, constants::SEELEN_COMMON, lock_free::SyncHashMap},
     widgets::{manager::WIDGET_MANAGER, webview::WidgetWebviewLabel},
 };
+
+const APPS_MENU_ID: &str = "@seelen/apps-menu";
 
 static PENDING_TRIGGERS: LazyLock<SyncHashMap<WidgetWebviewLabel, WidgetTriggerPayload>> =
     LazyLock::new(SyncHashMap::new);
@@ -82,7 +84,9 @@ fn trigger_widget_inner(
     }
 
     match &mut payload.desired_position {
-        None => payload.desired_position = Some(cursor::position()?),
+        None => {
+            payload.desired_position = default_trigger_position(&payload.id, cursor::position())?
+        }
         // `i32::MIN` marks an axis as unset, so it falls back to the cursor position on
         // that axis while keeping the caller-provided value on the other.
         Some(pos) if pos.x == i32::MIN || pos.y == i32::MIN => {
@@ -109,6 +113,20 @@ fn trigger_widget_inner(
 
     get_app_handle().emit_to(label.raw, SeelenEvent::WidgetTriggered, &payload)?;
     Ok(())
+}
+
+fn default_trigger_position(
+    widget: &WidgetId,
+    cursor_position: Result<Point>,
+) -> Result<Option<Point>> {
+    match cursor_position {
+        Err(err) if widget.as_str() == APPS_MENU_ID => {
+            // The apps menu uses the primary monitor when no position is supplied.
+            log::debug!("Apps menu cannot read cursor position: {err}");
+            Ok(None)
+        }
+        result => result.map(Some),
+    }
 }
 
 /// Trigger a dialog from backend code (no owner webview; button events are emitted globally).
@@ -276,8 +294,8 @@ impl crate::tauri_handlers::Handlers {
 
     pub fn show_start_menu() -> Result<()> {
         let guard = FULL_STATE.load();
-        if guard.is_widget_enabled(&"@seelen/apps-menu".into()) {
-            Self::trigger_widget(WidgetTriggerPayload::new("@seelen/apps-menu".into()))?;
+        if guard.is_widget_enabled(&APPS_MENU_ID.into()) {
+            Self::trigger_widget(WidgetTriggerPayload::new(APPS_MENU_ID.into()))?;
             return Ok(());
         }
         shell::open_native_start_menu()
@@ -343,5 +361,31 @@ impl crate::tauri_handlers::Handlers {
         log::info!(target: &label.decoded, "Unregistering as Shell Bar");
 
         webview::unregister_app_bar(&webview)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn apps_menu_uses_cursor_when_available() {
+        let position = Point::new(-100, 200);
+        let result = default_trigger_position(&APPS_MENU_ID.into(), Ok(position.clone()));
+        assert_eq!(result.unwrap(), Some(position));
+    }
+
+    #[test]
+    fn apps_menu_can_open_without_cursor_position() {
+        let result =
+            default_trigger_position(&APPS_MENU_ID.into(), Err("cursor unavailable".into()));
+        assert_eq!(result.unwrap(), None);
+    }
+
+    #[test]
+    fn other_widgets_still_report_cursor_errors() {
+        let result =
+            default_trigger_position(&"@seelen/dialog".into(), Err("cursor unavailable".into()));
+        assert!(result.is_err());
     }
 }

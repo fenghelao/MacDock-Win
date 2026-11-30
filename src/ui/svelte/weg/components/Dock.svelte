@@ -13,6 +13,7 @@
   import { dockShouldBeHidden, setDockIsDraggingItem } from "../state/hidden.svelte.ts";
   import { getSeelenWegMenu } from "../dockMenu.ts";
   import { createDragDropManager } from "libs/ui/dnd.ts";
+  import { getDockIconGrowth } from "../magnification.ts";
   import type { SwItem } from "../types.ts";
   import DockItemsGroup from "./DockItemsGroup.svelte";
   import WegItemSwitch from "./WegItemSwitch.svelte";
@@ -23,6 +24,70 @@
 
   const settings = $derived(settingsState.value as any);
   const isHorizontal = $derived(settings?.position === "Top" || settings?.position === "Bottom");
+  let itemsContainer: HTMLDivElement;
+  let pointer: { x: number; y: number } | null = null;
+  let magnificationFrame: number | null = null;
+  let magnifiedItems = new Set<HTMLElement>();
+
+  function clearMagnification() {
+    pointer = null;
+    if (magnificationFrame !== null) {
+      cancelAnimationFrame(magnificationFrame);
+      magnificationFrame = null;
+    }
+    for (const item of magnifiedItems) {
+      item.style.removeProperty("--weg-icon-growth");
+    }
+    magnifiedItems.clear();
+  }
+
+  function updateMagnification() {
+    magnificationFrame = null;
+    if (!pointer) return;
+
+    const maxGrowth = Number(getComputedStyle(itemsContainer).getPropertyValue("--weg-icon-magnification"));
+    if (!(maxGrowth > 0)) {
+      clearMagnification();
+      return;
+    }
+
+    const { size, spaceBetweenItems } = settingsState.value;
+    const radius = 2 * (size + spaceBetweenItems);
+    const cursor = isHorizontal ? pointer.x : pointer.y;
+    const updates = new Map<HTMLElement, number>();
+    const candidates = itemsContainer.querySelectorAll<HTMLElement>(
+      ".weg-items .weg-item-drag-container:not([data-unmounting]) [data-magnifiable]",
+    );
+    candidates.forEach((item) => {
+      const rect = item.getBoundingClientRect();
+      const center = isHorizontal ? rect.left + rect.width / 2 : rect.top + rect.height / 2;
+      const growth = getDockIconGrowth(cursor - center, radius, maxGrowth);
+      if (growth > 0) updates.set(item, growth);
+    });
+
+    // Read all tile bounds before changing any icon styles.
+    for (const item of magnifiedItems) {
+      if (!updates.has(item)) item.style.removeProperty("--weg-icon-growth");
+    }
+    for (const [item, growth] of updates) {
+      item.style.setProperty("--weg-icon-growth", String(growth));
+    }
+    magnifiedItems = new Set(updates.keys());
+  }
+
+  function scheduleMagnification() {
+    if (pointer && magnificationFrame === null) {
+      magnificationFrame = requestAnimationFrame(updateMagnification);
+    }
+  }
+
+  function handlePointerMove(event: PointerEvent) {
+    if (event.pointerType !== "mouse" || event.buttons !== 0) return;
+    pointer = { x: event.clientX, y: event.clientY };
+    scheduleMagnification();
+  }
+
+  onDestroy(clearMagnification);
 
   function isItemVisible(item: SwItem): boolean {
     const pinnedVisibility = settings?.pinnedItemsVisibility as WegPinnedItemsVisibility;
@@ -78,6 +143,7 @@
   }
 
   function handleDragStart() {
+    clearMagnification();
     setDockIsDraggingItem(true);
   }
 
@@ -98,14 +164,21 @@
   oncontextmenu={onContextMenu}
 >
   <BackgroundByLayers />
-  <div class="weg-items-container">
+  <div class="weg-items-container" bind:this={itemsContainer} onscroll={scheduleMagnification}>
     <DragDropProvider
       {manager}
       onDragStart={handleDragStart}
       onDragOver={handleDragOver}
       onDragEnd={handleDragEnd}
     >
-      <div class="weg-items">
+      <div
+        class="weg-items"
+        role="presentation"
+        onpointermove={handlePointerMove}
+        onpointerleave={clearMagnification}
+        onpointercancel={clearMagnification}
+        onpointerdown={clearMagnification}
+      >
         {#if isEmpty}
           <span class="weg-empty-state-label">{$t("weg.empty")}</span>
         {:else}

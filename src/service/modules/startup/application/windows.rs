@@ -1,6 +1,6 @@
 use slu_utils::windows::Com;
 use windows::Win32::{
-    Foundation::{VARIANT_FALSE, VARIANT_TRUE},
+    Foundation::{ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, VARIANT_FALSE, VARIANT_TRUE},
     System::TaskScheduler::{
         IExecAction2, ITaskFolder, ITaskService, TASK_ACTION_EXEC, TASK_CREATE_OR_UPDATE,
         TASK_LOGON_INTERACTIVE_TOKEN, TASK_RUNLEVEL_HIGHEST, TASK_TRIGGER_LOGON, TaskScheduler,
@@ -63,11 +63,18 @@ impl StartupSystem for WindowsStartup {
         };
         Com::run_with_context(|| unsafe {
             let task_service = Self::get_task_service()?;
-            // remove old task as backwards compatibility
-            let mut old_task = None;
-            if let Ok(seelen_folder) = task_service.GetFolder(&GROUP_FOLDER.into()) {
-                let _ = seelen_folder.DeleteTask(&OLD_APP_TASK_NAME.into(), 0);
-                old_task = seelen_folder.GetTask(&OLD_APP_TASK_NAME.into()).ok();
+            let seelen_folder =
+                optional_scheduler_entry(task_service.GetFolder(&GROUP_FOLDER.into()))?;
+            let previous_task = match &seelen_folder {
+                Some(folder) => {
+                    match optional_scheduler_entry(folder.GetTask(&SERVICE_TASK_NAME.into()))? {
+                        Some(task) => Some(task),
+                        None => {
+                            optional_scheduler_entry(folder.GetTask(&OLD_APP_TASK_NAME.into()))?
+                        }
+                    }
+                }
+                None => None,
             };
             let root_folder = task_service.GetFolder(&"\\".into())?;
 
@@ -81,12 +88,11 @@ impl StartupSystem for WindowsStartup {
             settings.SetDisallowStartIfOnBatteries(VARIANT_FALSE)?;
             settings.SetStopIfGoingOnBatteries(VARIANT_FALSE)?;
 
-            let triggers = task.Triggers()?;
-            if let Some(old) = old_task {
-                let old_triggers = old.Definition()?.Triggers()?;
-                task.SetTriggers(&old_triggers)?;
+            if let Some(previous) = previous_task {
+                // An empty trigger collection preserves the user's disabled autostart setting.
+                task.SetTriggers(&previous.Definition()?.Triggers()?)?;
             } else {
-                triggers.Create(TASK_TRIGGER_LOGON)?;
+                task.Triggers()?.Create(TASK_TRIGGER_LOGON)?;
             }
 
             let actions = task.Actions()?;
@@ -101,6 +107,13 @@ impl StartupSystem for WindowsStartup {
                 &format!("{GROUP_FOLDER}\\{SERVICE_TASK_NAME}"),
                 &task_xml,
             )?;
+            // Keep the legacy entry until the replacement is registered successfully.
+            if let Some(folder) = seelen_folder
+                && let Err(err) =
+                    optional_scheduler_entry(folder.DeleteTask(&OLD_APP_TASK_NAME.into(), 0))
+            {
+                log::warn!("Failed to remove legacy startup task {OLD_APP_TASK_NAME}: {err:?}");
+            }
             Ok(())
         })
     }
@@ -131,5 +144,43 @@ impl StartupSystem for WindowsStartup {
             }
             Ok(())
         })
+    }
+}
+
+fn optional_scheduler_entry<T>(result: windows_core::Result<T>) -> windows_core::Result<Option<T>> {
+    match result {
+        Ok(entry) => Ok(Some(entry)),
+        Err(err)
+            if err.code() == ERROR_FILE_NOT_FOUND.to_hresult()
+                || err.code() == ERROR_PATH_NOT_FOUND.to_hresult() =>
+        {
+            Ok(None)
+        }
+        Err(err) => Err(err),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use windows::Win32::Foundation::ERROR_ACCESS_DENIED;
+    use windows_core::Error;
+
+    use super::*;
+
+    #[test]
+    fn scheduler_lookup_only_treats_missing_entries_as_absent() {
+        assert_eq!(optional_scheduler_entry(Ok(42)).unwrap(), Some(42));
+        for missing in [ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND] {
+            let error = Error::from_hresult(missing.to_hresult());
+            assert_eq!(optional_scheduler_entry::<()>(Err(error)).unwrap(), None);
+        }
+        let access_denied = ERROR_ACCESS_DENIED.to_hresult();
+        let error = Error::from_hresult(access_denied);
+        assert_eq!(
+            optional_scheduler_entry::<()>(Err(error))
+                .unwrap_err()
+                .code(),
+            access_denied
+        );
     }
 }

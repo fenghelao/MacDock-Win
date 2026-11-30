@@ -6,7 +6,7 @@
   import type { AppOrFileWegItem } from "../../types.ts";
   import { settingsState } from "../../state/settings.svelte.ts";
   import { focused, windowsState } from "../../state/windows.svelte.ts";
-  import { getUserApplicationContextMenu, launchItem } from "../../appMenu.ts";
+  import { getUserApplicationContextMenu, launchItem, openDockItem } from "../../appMenu.ts";
   import { hoverPreviewDelay, onHoverPreviewItemLeave, triggerPreviewWidget } from "../../previewWidget.ts";
   import { CssHandled } from "libs/ui/svelte/utils/animations.ts";
   import { getBadge } from "../../state/badge.svelte.ts";
@@ -60,7 +60,7 @@
 
     const win = windows[0];
     if (!win) {
-      launchItem(item, false);
+      openDockItem(item).catch(console.error);
     } else {
       invoke(SeelenCommand.WegToggleWindowState, {
         id: win.id,
@@ -103,6 +103,7 @@
     role="menuitem"
     tabindex="0"
     class="weg-item"
+    data-magnifiable={itemLabel ? undefined : ""}
     data-tooltip={windows.length ? undefined : item.displayName}
     data-tooltip-origin-y={settingsState.tooltipOrigin.y}
     data-tooltip-origin-x={settingsState.tooltipOrigin.x}

@@ -135,6 +135,7 @@
       class="weg-item"
       class:weg-item-medium={payload.canvasSize === CanvasSize.Medium}
       class:weg-item-large={payload.canvasSize === CanvasSize.Large}
+      data-magnifiable={payload.canvasSize === CanvasSize.Small ? "" : undefined}
       data-tooltip={tooltipText}
       data-tooltip-origin-y={settingsState.tooltipOrigin.y}
       data-tooltip-origin-x={settingsState.tooltipOrigin.x}

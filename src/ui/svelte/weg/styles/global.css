@@ -80,7 +80,13 @@ body {
     max-height: var(--weg-max-taskbar-height);
     height: 100%;
 
-    padding: var(--config-padding);
+    /* An opt-in theme can reserve painting room while keeping the dock's layout size. */
+    margin: calc(-1 * var(--weg-icon-overflow-top, 0px)) calc(-1 * var(--weg-icon-overflow-right, 0px))
+      calc(-1 * var(--weg-icon-overflow-bottom, 0px)) calc(-1 * var(--weg-icon-overflow-left, 0px));
+    padding: calc(var(--config-padding) + var(--weg-icon-overflow-top, 0px))
+      calc(var(--config-padding) + var(--weg-icon-overflow-right, 0px))
+      calc(var(--config-padding) + var(--weg-icon-overflow-bottom, 0px))
+      calc(var(--config-padding) + var(--weg-icon-overflow-left, 0px));
 
     .weg-items {
       display: flex;

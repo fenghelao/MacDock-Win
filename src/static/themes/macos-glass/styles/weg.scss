@@ -30,16 +30,10 @@
   background-color: transparent;
   box-shadow: none;
   border-radius: calc(var(--config-item-size) * 0.24);
-  transition:
-    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    width 200ms ease,
-    height 200ms ease,
-    padding 200ms ease,
-    background-color 150ms ease;
+  transition: width 200ms ease, height 200ms ease, padding 200ms ease, background-color 150ms ease;
 
   &:hover {
     background-color: var(--slu-std-ui-hover-overlay);
-    transform: translateY(-4px) scale(1.12);
 
     .weg-item-icon,
     .weg-item-canvas {
@@ -50,7 +44,77 @@
   }
 
   &:active {
-    transform: translateY(1px) scale(0.96);
+    background-color: var(--slu-std-ui-pressed-overlay);
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .taskbar {
+    --weg-icon-magnification: 0.35;
+    --weg-icon-cross-space: var(--weg-max-taskbar-height);
+    --weg-icon-headroom: clamp(
+      0px,
+      calc(var(--weg-icon-cross-space) - var(--config-item-size) - 2 * var(--config-padding)),
+      calc(var(--config-item-size) / 2)
+    );
+    --weg-icon-size-limit: calc(var(--config-item-size) / (1 + var(--weg-icon-magnification)));
+    display: flow-root;
+
+    &.vertical {
+      --weg-icon-cross-space: var(--weg-max-taskbar-width);
+    }
+
+    &.bottom {
+      --weg-icon-overflow-top: var(--weg-icon-headroom);
+      --weg-icon-lift-y: -1;
+      --weg-icon-origin: center bottom;
+    }
+
+    &.top {
+      --weg-icon-overflow-bottom: var(--weg-icon-headroom);
+      --weg-icon-lift-y: 1;
+      --weg-icon-origin: center top;
+    }
+
+    &.left {
+      --weg-icon-overflow-right: var(--weg-icon-headroom);
+      --weg-icon-lift-x: 1;
+      --weg-icon-origin: left center;
+    }
+
+    &.right {
+      --weg-icon-overflow-left: var(--weg-icon-headroom);
+      --weg-icon-lift-x: -1;
+      --weg-icon-origin: right center;
+    }
+
+    // The extra painting area above the icons must pass clicks through to the desktop.
+    > .weg-items-container {
+      pointer-events: none;
+    }
+
+    &:not(:has(.weg-item-drag-container.dragging)) .weg-items {
+      pointer-events: auto;
+    }
+
+    .weg-items .weg-item[data-magnifiable] {
+      overflow: visible;
+
+      > :is(.weg-item-icon, .weg-item-canvas) {
+        --weg-icon-lift: calc(var(--config-item-size) * var(--weg-icon-growth, 0) / 2);
+        // Keep the enlarged graphic within the width of its original hit target.
+        max-width: var(--weg-icon-size-limit);
+        max-height: var(--weg-icon-size-limit);
+        pointer-events: none;
+        transform-origin: var(--weg-icon-origin);
+        transform: translate(
+          calc(var(--weg-icon-lift) * var(--weg-icon-lift-x, 0)),
+          calc(var(--weg-icon-lift) * var(--weg-icon-lift-y, 0))
+        ) scale(calc(1 + var(--weg-icon-growth, 0)));
+        transition: transform 110ms ease-out;
+      }
+    }
   }
 }
 
