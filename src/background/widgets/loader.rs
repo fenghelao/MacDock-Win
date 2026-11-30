@@ -237,6 +237,11 @@ impl WidgetPod {
 
         let label = self.label.clone();
         window.0.on_window_event(move |event| {
+            if matches!(event, tauri::WindowEvent::ScaleFactorChanged { .. })
+                && label.monitor_id.is_some()
+            {
+                MonitorManager::request_refresh();
+            }
             if let tauri::WindowEvent::Destroyed = event {
                 // Defer window creation off the UI message-loop thread.
                 // Calling start_all_webviews() (→ WidgetWebview::create → builder.build)

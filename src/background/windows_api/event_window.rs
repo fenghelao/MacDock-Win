@@ -129,12 +129,16 @@ impl BgWindowProc {
             done.send(())?;
             let mut msg = MSG::default();
 
-            // GetMessageW will run until PostQuitMessage(0) is called
-            while GetMessageW(&mut msg, Some(hwnd), 0, 0).into() {
-                TranslateMessage(&msg).ok().filter_fake_error()?;
+            loop {
+                match GetMessageW(&mut msg, Some(hwnd), 0, 0).0 {
+                    -1 => return Err(windows::core::Error::from_thread().into()),
+                    0 => return Ok(()),
+                    _ => {}
+                }
+                // A zero result means no character message was generated.
+                let _ = TranslateMessage(&msg);
                 DispatchMessageW(&msg);
             }
-            Ok(())
         }
     }
 

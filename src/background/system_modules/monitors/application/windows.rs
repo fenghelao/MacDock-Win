@@ -8,7 +8,10 @@ use windows::{
         DisplayManagerPathsFailedOrInvalidatedEventArgs,
     },
     Foundation::TypedEventHandler,
-    Win32::UI::WindowsAndMessaging::WM_DISPLAYCHANGE,
+    Win32::UI::WindowsAndMessaging::{
+        SPI_SETLOGICALDPIOVERRIDE, WM_DISPLAYCHANGE, WM_SETTINGCHANGE, WM_WTSSESSION_CHANGE,
+        WTS_CONSOLE_CONNECT, WTS_REMOTE_CONNECT, WTS_SESSION_UNLOCK,
+    },
 };
 
 use crate::{
@@ -49,12 +52,45 @@ impl MonitorsSystem for WindowsMonitors {
         F: Fn(MonitorsSysEvent) + Send + Sync + 'static,
     {
         let on_event: EventCallback = Arc::new(on_event);
+        let cb = on_event.clone();
+        subscribe_to_background_window(move |message, w_param, l_param| {
+            match message {
+                WM_DISPLAYCHANGE => log::debug!("Displays changed"),
+                WM_SETTINGCHANGE if w_param as u32 == SPI_SETLOGICALDPIOVERRIDE.0 => {
+                    log::debug!("Display scaling changed");
+                }
+                WM_WTSSESSION_CHANGE
+                    if matches!(
+                        w_param as u32,
+                        WTS_CONSOLE_CONNECT | WTS_REMOTE_CONNECT | WTS_SESSION_UNLOCK
+                    ) && slu_ipc::app::current_session_id()
+                        .is_ok_and(|id| id == l_param as u32) =>
+                {
+                    log::debug!("Refreshing displays after session change");
+                }
+                _ => return Ok(()),
+            }
+            cb(MonitorsSysEvent::Changed);
+            Ok(())
+        });
+
         let display_manager = DisplayManager::Create(DisplayManagerOptions::None)?;
 
         // DisplayManager.Start() requires subscribing to all events first
         // See: https://learn.microsoft.com/en-us/uwp/api/windows.devices.display.core.displaymanager.start
+        let cb = on_event.clone();
         self.enabled_token = display_manager
-            .Enabled(&TypedEventHandler::new(on_enabled))
+            .Enabled(&TypedEventHandler::new(
+                move |_sender: windows_core::Ref<DisplayManager>,
+                      args: windows_core::Ref<DisplayManagerEnabledEventArgs>| {
+                    log::trace!("DisplayManager enabled");
+                    if let Some(args) = args.as_ref() {
+                        args.SetHandled(true)?;
+                    }
+                    cb(MonitorsSysEvent::Changed);
+                    Ok(())
+                },
+            ))
             .ok();
 
         self.disabled_token = display_manager
@@ -97,16 +133,8 @@ impl MonitorsSystem for WindowsMonitors {
                 ))
                 .ok();
 
+        self.display_manager = Some(display_manager.clone());
         display_manager.Start()?;
-        self.display_manager = Some(display_manager);
-
-        subscribe_to_background_window(move |event, _w_param, _l_param| {
-            if event == WM_DISPLAYCHANGE {
-                log::debug!("Displays changed");
-                on_event(MonitorsSysEvent::Changed);
-            }
-            Ok(())
-        });
         Ok(())
     }
 
@@ -199,20 +227,6 @@ impl Drop for WindowsMonitors {
                 .log_error();
         }
     }
-}
-
-// Is recommended that subscribers re-enumerate all targets and state in this call,
-// since the system display stack could be left in any state before this event is raised.
-fn on_enabled(
-    _sender: windows_core::Ref<DisplayManager>,
-    args: windows_core::Ref<DisplayManagerEnabledEventArgs>,
-) -> windows_core::Result<()> {
-    log::trace!("DisplayManager enabled");
-    // Critical!: app will crash if this is not set
-    if let Some(args) = args.as_ref() {
-        args.SetHandled(true)?;
-    }
-    Ok(())
 }
 
 // Is recommended that subscribers attempt to clean up when Disabled is invoked.
