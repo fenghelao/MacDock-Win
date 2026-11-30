@@ -112,6 +112,10 @@ impl TrayHookLoader {
         // Use read & write instead of copy to avoid encryption issues on MSIX/APPX
         // when copying across different volumes (e.g., S: to C:)
         let content = std::fs::read(&source_dll_path)?;
+        // Explorer may still have the previous copy loaded when the app restarts.
+        if std::fs::read(&target_dll_path).is_ok_and(|existing| existing == content) {
+            return Ok(target_dll_path);
+        }
         std::fs::write(&target_dll_path, content)?;
         log::info!(
             "Tray hook DLL copied from {} to {}",

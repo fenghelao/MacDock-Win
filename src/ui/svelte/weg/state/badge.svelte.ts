@@ -1,8 +1,24 @@
 import type { AppOrFileWegItem } from "../types";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { notifications } from "./getters.svelte";
+import { invoke, SeelenCommand, SeelenEvent, subscribe } from "@seelen-ui/lib";
 import { BadgeGlyph, type UserAppWindow } from "@seelen-ui/lib/types";
 import type { IconName } from "libs/ui/icons";
+import { lazyRune } from "libs/ui/svelte/utils";
+
+const notifications = lazyRune(() => invoke(SeelenCommand.GetNotifications));
+let notificationsLoaded = $state(false);
+
+// Windows can delay the initial notification query past Dock startup.
+void subscribe(SeelenEvent.Notifications, (event) => {
+  notifications.setByPayload(event);
+  notificationsLoaded = true;
+})
+  .catch(console.error)
+  .then(() => notifications.init())
+  .then(() => {
+    notificationsLoaded = true;
+  })
+  .catch(console.error);
 
 function getGlyphIconName(glyph: BadgeGlyph) {
   switch (glyph) {
@@ -65,6 +81,10 @@ export function getBadge(item: AppOrFileWegItem, windows: UserAppWindow[]): Badg
       type: "image",
       src: convertFileSrc(winWithBadge.badgeIconPath) + `?v=${winWithBadge.badgeUpdatedAt}`,
     };
+  }
+
+  if (!notificationsLoaded) {
+    return null;
   }
 
   const notificationsCount = notifications.value.filter((n) => n.appUmid === item.umid).length;

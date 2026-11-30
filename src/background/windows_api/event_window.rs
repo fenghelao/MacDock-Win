@@ -23,7 +23,7 @@ use windows::Win32::{
 };
 
 use crate::{
-    error::{Result, ResultLogExt, WindowsResultExt},
+    error::{AppError, Result, ResultLogExt, WindowsResultExt},
     event_manager,
     platform::session,
     utils::spawn_named_thread,
@@ -103,6 +103,10 @@ impl BgWindowProc {
             // Register for session change notifications (lock/unlock, user switch, etc.)
             // This is critical for pausing background threads when session is not interactive
             WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_ALL_SESSIONS)?;
+            slu_ipc::app::current_session_id()
+                .map_err(AppError::from)
+                .and_then(Self::refresh_interactive_state)
+                .log_error();
 
             // Register to receive WM_CLIPBOARDUPDATE whenever the clipboard content
             // changes. This is the reliable, package-identity-independent way to detect
@@ -134,22 +138,10 @@ impl BgWindowProc {
         }
     }
 
-    fn refresh_interactive_state() {
-        let Some(active_session) = slu_ipc::app::current_interactive_session_id() else {
-            // no active session, assume lock screen
-            session::set_interactive(false);
-            return;
-        };
-
-        let my_session = slu_ipc::app::current_session_id().unwrap_or(u32::MAX);
-        let is_interactive = active_session == my_session && !session::is_locked();
-
-        log::info!(
-            "Active session: {}, my session: {}, is interactive: {}",
-            active_session,
-            my_session,
-            is_interactive
-        );
+    fn refresh_interactive_state(session_id: u32) -> Result<()> {
+        // A desktop can be active through RDP while the physical console is in another session.
+        let is_interactive = !session::is_locked() && session::is_connected(session_id)?;
+        log::info!("Session {session_id} is interactive: {is_interactive}");
 
         let previous = session::set_interactive(is_interactive);
         if !previous && is_interactive {
@@ -162,6 +154,7 @@ impl BgWindowProc {
                 });
             });
         }
+        Ok(())
     }
 
     unsafe extern "system" fn window_proc(
@@ -178,7 +171,9 @@ impl BgWindowProc {
 
             // Handle session change notifications to pause background processing
             // when the session is locked or user switches
-            if msg == WM_WTSSESSION_CHANGE {
+            if msg == WM_WTSSESSION_CHANGE
+                && slu_ipc::app::current_session_id().is_ok_and(|id| id == l_param.0 as u32)
+            {
                 log::trace!(
                     "Session change event received: w_param={}, l_param={}",
                     w_param.0,
@@ -186,24 +181,18 @@ impl BgWindowProc {
                 );
 
                 match w_param.0 as u32 {
-                    WTS_SESSION_LOCK
-                        if l_param.0 as u32
-                            == slu_ipc::app::current_session_id().unwrap_or(u32::MAX) =>
-                    {
+                    WTS_SESSION_LOCK => {
                         session::set_locked(true);
                         log::info!("Session locked");
                     }
-                    WTS_SESSION_UNLOCK
-                        if l_param.0 as u32
-                            == slu_ipc::app::current_session_id().unwrap_or(u32::MAX) =>
-                    {
+                    WTS_SESSION_UNLOCK => {
                         session::set_locked(false);
                         log::info!("Session unlocked");
                     }
                     _ => {}
                 }
 
-                Self::refresh_interactive_state();
+                Self::refresh_interactive_state(l_param.0 as u32).log_error();
             }
 
             Self::send((msg, w_param.0, l_param.0));

@@ -13,9 +13,6 @@ subscribe(SeelenEvent.SystemMonitorsChanged, monitors.setByPayload);
 export const players = lazyRune(() => invoke(SeelenCommand.GetMediaSessions));
 subscribe(SeelenEvent.MediaSessions, players.setByPayload);
 
-export const notifications = lazyRune(() => invoke(SeelenCommand.GetNotifications));
-subscribe(SeelenEvent.Notifications, notifications.setByPayload);
-
 export const mousePos = lazyRune(async () => {
   const [x, y] = await invoke(SeelenCommand.GetMousePosition);
   return { x, y };
@@ -56,7 +53,6 @@ await Promise.all([
   virtualDesktops.init(),
   monitors.init(),
   players.init(),
-  notifications.init(),
   mousePos.init(),
   settings.init(),
   selfWinId.init(),

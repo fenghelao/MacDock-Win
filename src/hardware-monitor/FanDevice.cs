@@ -5,6 +5,10 @@ using LibreHardwareMonitor.Hardware;
 
 internal static class FanDevice
 {
+    private const int WriteAttempts = 3;
+    private const int ReadbackAttempts = 2;
+    private const int ReadbackDelayMilliseconds = 150;
+    private const float PwmTolerance = 2f;
     private static readonly TimeSpan CommandTimeout = TimeSpan.FromSeconds(15);
 
     public static void Run(
@@ -58,8 +62,7 @@ internal static class FanDevice
                                 throw new InvalidOperationException("The requested PWM is below the hardware minimum.");
 
                             ownsOutput = true;
-                            control.SetSoftware(duty);
-                            Thread.Sleep(150);
+                            SetDuty(control, output, duty);
                             break;
                     }
 
@@ -106,6 +109,34 @@ internal static class FanDevice
 
     private static float? ReadValue(ISensor sensor) =>
         sensor.Value is { } value && float.IsFinite(value) ? value : null;
+
+    private static void SetDuty(IControl control, ISensor output, byte duty)
+    {
+        for (var write = 0; write < WriteAttempts; write++)
+        {
+            AssertExclusiveControl();
+            if (control.ControlMode == ControlMode.Software && control.SoftwareValue == duty)
+            {
+                // LibreHardwareMonitor only writes when the mode or requested value changes.
+                // An adjacent float retriggers the write without switching to firmware control.
+                var retryValue = duty < control.MaxSoftwareValue
+                    ? MathF.BitIncrement(duty)
+                    : MathF.BitDecrement(duty);
+                if (retryValue >= control.MinSoftwareValue && retryValue <= control.MaxSoftwareValue)
+                    control.SetSoftware(retryValue);
+            }
+            control.SetSoftware(duty);
+
+            // NCT6687D can skip a write or refresh while another client holds the ISA bus mutex.
+            for (var read = 0; read < ReadbackAttempts; read++)
+            {
+                Thread.Sleep(ReadbackDelayMilliseconds);
+                output.Hardware.Update();
+                if (ReadValue(output) is >= 0f and <= 100f and { } measured && Math.Abs(measured - duty) <= PwmTolerance)
+                    return;
+            }
+        }
+    }
 
     private static byte ParseDuty(string command)
     {

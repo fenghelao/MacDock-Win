@@ -1,13 +1,34 @@
 use windows::Win32::System::{
     RemoteDesktop::{
-        ProcessIdToSessionId, WTS_CURRENT_SERVER_HANDLE, WTSFreeMemory, WTSINFOW,
-        WTSQuerySessionInformationW, WTSSessionInfo,
+        ProcessIdToSessionId, WTS_CONNECTSTATE_CLASS, WTS_CURRENT_SERVER_HANDLE, WTSActive,
+        WTSConnectState, WTSFreeMemory, WTSINFOW, WTSQuerySessionInformationW, WTSSessionInfo,
     },
     Threading::GetCurrentProcessId,
 };
 use windows_core::PWSTR;
 
 use crate::error::Result;
+
+pub fn is_connected(session_id: u32) -> Result<bool> {
+    unsafe {
+        let mut buffer = PWSTR::null();
+        let mut bytes = 0;
+        WTSQuerySessionInformationW(
+            Some(WTS_CURRENT_SERVER_HANDLE),
+            session_id,
+            WTSConnectState,
+            &mut buffer,
+            &mut bytes,
+        )?;
+        if buffer.is_null() {
+            return Err("Missing WTSConnectState buffer".into());
+        }
+        let state = ((bytes as usize) >= size_of::<WTS_CONNECTSTATE_CLASS>())
+            .then(|| buffer.0.cast::<WTS_CONNECTSTATE_CLASS>().read_unaligned());
+        WTSFreeMemory(buffer.0.cast());
+        Ok(state.ok_or("Invalid WTSConnectState buffer")? == WTSActive)
+    }
+}
 
 /// `{session_id}_{logon_time}` (hex): the session id alone is reused by Windows after a reboot or
 /// a log off, the logon time makes it unique per logon.

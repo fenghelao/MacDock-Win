@@ -7,6 +7,9 @@ mod windows;
 #[cfg(windows)]
 use self::windows as imp;
 
+#[cfg(windows)]
+pub use self::windows::is_connected;
+
 use std::sync::{
     LazyLock,
     atomic::{AtomicBool, Ordering},
