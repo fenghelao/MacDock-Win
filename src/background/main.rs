@@ -5,6 +5,7 @@
 mod app;
 mod backups;
 mod cli;
+mod diagnostics;
 mod error;
 mod exposed;
 mod listrun;
@@ -195,6 +196,7 @@ fn app_callback(_: &tauri::AppHandle<tauri::Wry>, event: tauri::RunEvent) {
         }
         tauri::RunEvent::ExitRequested { api, code, .. } => match code {
             Some(code) => {
+                crate::widgets::weg::SeelenWeg::stop_native_taskbar_monitor().log_error();
                 // if exit code is 0 it means that the app was closed by the user
                 if code == 0 {
                     ServicePipe::request(SvcAction::Stop).log_error();

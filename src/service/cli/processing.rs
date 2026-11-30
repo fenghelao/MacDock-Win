@@ -45,6 +45,7 @@ async fn _process_action(command: SvcAction) -> Result<()> {
         SvcAction::StopShortcutRegistration => HotkeysManager::instance().stop_recording(),
         SvcAction::HideNativeTaskbar => TaskbarManager::instance().hide(),
         SvcAction::RestoreNativeTaskbar => TaskbarManager::instance().restore()?,
+        SvcAction::RecoverNativeTaskbar => TaskbarManager::instance().recover()?,
         SvcAction::SetNativeWallpaper { path } => {
             tokio::task::spawn_blocking(move || NativeWallpaperManager::instance().set(path))
                 .await

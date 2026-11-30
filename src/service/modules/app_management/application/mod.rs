@@ -11,7 +11,7 @@ use std::{
 
 use slu_ipc::{AppIpc, IPC};
 
-use crate::{error::Result, exit, log_error};
+use crate::{error::Result, exit, log_error, modules::taskbar::TaskbarManager};
 
 use super::domain::AppManagementSystem;
 
@@ -134,6 +134,7 @@ impl AppManager {
                 continue;
             }
 
+            log_error!(TaskbarManager::instance().restore());
             // Failure: either the app was connected and just disappeared (runtime crash),
             // or a grace window expired without the app establishing IPC.
             app_was_connected = false;

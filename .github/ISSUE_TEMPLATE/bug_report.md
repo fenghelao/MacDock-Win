@@ -26,8 +26,8 @@ Explain what you expected to happen.
 ### Evidence
 
 - **Screenshots/Videos**: If applicable, add visual proof
-- **Log File**: Please attach the latest log file from: `%LocalAppdata%\com.seelen.seelen-ui\logs` (This helps us
-  diagnose the issue)
+- **Desktop diagnostics**. In MacDock-Win, go to **Settings → Extras → Diagnostics and feedback** and select **Export
+  logs**. Review the text report, then attach it here with the approximate time the issue happened.
 
 ### Additional context
 

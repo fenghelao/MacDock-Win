@@ -208,6 +208,18 @@ impl WidgetPod {
         self.window.is_some() && self.status() == &WidgetStatus::Ready
     }
 
+    pub fn dock_is_ready(&self, require_visible: bool) -> bool {
+        self.is_ready()
+            && self.retries.load(std::sync::atomic::Ordering::Acquire) <= LIVENESS_PROVE_MAX_RETRIES
+            && self
+                .window
+                .as_ref()
+                .and_then(|window| webview::native_window(&window.0).ok())
+                .is_some_and(|window| {
+                    window.is_window() && (!require_visible || window.is_visible())
+                })
+    }
+
     pub fn soft_restart(&mut self) {
         if self.window.is_none() {
             // Pod was never started; leave it in Pending so run() can initialize it.

@@ -37,7 +37,7 @@ impl SeelenWeg {
                 // taskbar up, and changing its app bar state then can crash explorer.
                 if TASKBAR_CLASS.contains(&class.as_str()) {
                     if event == EVENT_OBJECT_SHOW {
-                        Self::hide_native_taskbar();
+                        Self::request_taskbar_rehide();
                     }
                     return Ok(());
                 }

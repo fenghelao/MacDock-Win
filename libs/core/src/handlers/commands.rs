@@ -228,6 +228,11 @@ slu_commands_declaration! {
 
     // Logging
     LogFromWebview = log_from_webview(level: u8, message: String, location: String),
+    ExportDesktopDiagnostics =
+        @webview()
+        @async()
+        @fallible()
+        export_desktop_diagnostics() -> Option<String>,
 
     // General
     OpenFile =

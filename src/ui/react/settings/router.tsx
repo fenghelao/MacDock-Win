@@ -1,4 +1,4 @@
-import { Route, Routes } from "react-router";
+import { Navigate, Route, Routes } from "react-router";
 
 import { AppsConfiguration } from "./modules/appsConfigurations/infra/infra.tsx";
 import { SettingsByMonitor } from "./modules/ByMonitor/infra/index.tsx";
@@ -11,7 +11,6 @@ import { Shortcuts } from "./modules/shortcuts/infrastructure.tsx";
 
 import { Layout } from "./components/layout/index.tsx";
 import { RoutePath } from "./components/navigation/routes.tsx";
-import { Home } from "./modules/Home/index.tsx";
 import { ThemeView } from "./modules/resources/Theme/View.tsx";
 import { SingleWallpaperView } from "./modules/resources/Wallpapers/View.tsx";
 import { WidgetView } from "./modules/resources/Widget/View.tsx";
@@ -20,7 +19,7 @@ export function Routing() {
   return (
     <Routes>
       <Route Component={Layout}>
-        <Route index Component={Home} />
+        <Route index element={<Navigate to={RoutePath.General} replace />} />
         <Route path={RoutePath.General} Component={General} />
         <Route path={RoutePath.Security} Component={Security} />
         <Route path={RoutePath.Resource + "/*"} Component={ResourcesView} />

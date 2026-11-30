@@ -417,10 +417,14 @@ Var AppStartMenuFolder
 ; Don't auto jump to finish page after installation page,
 ; because the installation page has useful info that can be used debug any issues with the installer.
 !define MUI_FINISHPAGE_NOAUTOCLOSE
-; Show discord link
 !define MUI_FINISHPAGE_LINK_COLOR 59a7f6
-!define MUI_FINISHPAGE_LINK "Join us on Discord!"
-!define MUI_FINISHPAGE_LINK_LOCATION "https://discord.seelen.io"
+!if "${PRODUCTNAME}" == "MacDock-Win"
+  !define MUI_FINISHPAGE_LINK "MacDock-Win on GitHub"
+  !define MUI_FINISHPAGE_LINK_LOCATION "${HOMEPAGE}"
+!else
+  !define MUI_FINISHPAGE_LINK "Join us on Discord!"
+  !define MUI_FINISHPAGE_LINK_LOCATION "https://discord.seelen.io"
+!endif
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE RunMainBinary
 !insertmacro MUI_PAGE_FINISH
@@ -733,6 +737,12 @@ Section Install
   ; Create start menu shortcut
   !insertmacro MUI_STARTMENU_WRITE_BEGIN Application
     Call CreateOrUpdateStartMenuShortcut
+    !if "${PRODUCTNAME}" == "MacDock-Win"
+      ${If} $NoShortcutMode <> 1
+        CreateDirectory "$SMPROGRAMS\$AppStartMenuFolder"
+        CreateShortcut "$SMPROGRAMS\$AppStartMenuFolder\Restore Windows taskbar.lnk" "$INSTDIR\slu-service.exe" "restore-windows-taskbar" "$INSTDIR\${MAINBINARYNAME}.exe" 0 SW_SHOWMINIMIZED
+      ${EndIf}
+    !endif
   !insertmacro MUI_STARTMENU_WRITE_END
 
   ; Create desktop shortcut for silent and passive installers
@@ -837,6 +847,13 @@ Section Uninstall
 
     ; Remove start menu shortcut
     !insertmacro MUI_STARTMENU_GETFOLDER Application $AppStartMenuFolder
+    !if "${PRODUCTNAME}" == "MacDock-Win"
+      !insertmacro IsShortcutTarget "$SMPROGRAMS\$AppStartMenuFolder\Restore Windows taskbar.lnk" "$INSTDIR\slu-service.exe"
+      Pop $0
+      ${If} $0 = 1
+        Delete "$SMPROGRAMS\$AppStartMenuFolder\Restore Windows taskbar.lnk"
+      ${EndIf}
+    !endif
     !insertmacro IsShortcutTarget "$SMPROGRAMS\$AppStartMenuFolder\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
     Pop $0
     ${If} $0 = 1

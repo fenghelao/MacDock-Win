@@ -6,6 +6,8 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
+use parking_lot::Mutex;
+
 use crate::error::Result;
 
 use super::domain::TaskbarSystem;
@@ -22,9 +24,8 @@ const HIDE_PASS_DELAYS_MS: [u64; 14] =
 
 pub struct TaskbarManager {
     platform: Platform,
-    /// Tracks whether we actually hid the native taskbar, so we only restore it
-    /// when it was hidden by us (avoids unnecessary restores on settings changes/shutdown).
-    hidden: AtomicBool,
+    /// Serializes native visibility changes so a running hide pass cannot undo a restore.
+    visibility: Mutex<TaskbarVisibility>,
     /// Set by every hide request and consumed by the worker before each pass, so a request
     /// that arrives while a pass is running is never lost: it schedules one more pass.
     hide_requested: AtomicBool,
@@ -41,15 +42,20 @@ impl TaskbarManager {
     fn create() -> Self {
         Self {
             platform: Platform::create(),
-            hidden: AtomicBool::new(false),
+            visibility: Mutex::new(TaskbarVisibility::default()),
             hide_requested: AtomicBool::new(false),
             hide_worker_running: AtomicBool::new(false),
         }
     }
 
     pub fn hide(&'static self) {
-        self.hidden.store(true, Ordering::SeqCst);
+        let mut visibility = self.visibility.lock();
+        if visibility.recovery_requested {
+            return;
+        }
+        visibility.hidden = true;
         self.hide_requested.store(true, Ordering::SeqCst);
+        drop(visibility);
         if self.hide_worker_running.swap(true, Ordering::SeqCst) {
             // the running worker will see `hide_requested` and run another pass
             return;
@@ -73,18 +79,23 @@ impl TaskbarManager {
     }
 
     pub fn restore(&self) -> Result<()> {
-        if self
-            .hidden
-            .compare_exchange(true, false, Ordering::AcqRel, Ordering::Acquire)
-            .is_err()
-        {
-            return Ok(());
+        let mut visibility = self.visibility.lock();
+        self.hide_requested.store(false, Ordering::SeqCst);
+        if visibility.hidden {
+            self.platform.restore()?;
+            visibility.hidden = false;
         }
-        self.platform.restore()
+        Ok(())
     }
 
-    fn is_hidden(&self) -> bool {
-        self.hidden.load(Ordering::SeqCst)
+    pub fn recover(&self) -> Result<()> {
+        let mut visibility = self.visibility.lock();
+        visibility.recovery_requested = true;
+        self.hide_requested.store(false, Ordering::SeqCst);
+        self.platform.restore()?;
+        visibility.hidden = false;
+        log::info!("Windows taskbar restored in recovery mode");
+        Ok(())
     }
 
     fn run_hide_pass(&self) {
@@ -93,14 +104,21 @@ impl TaskbarManager {
             if delay > 0 {
                 std::thread::sleep(std::time::Duration::from_millis(delay));
             }
-            if !self.is_hidden() {
+            let visibility = self.visibility.lock();
+            if visibility.recovery_requested || !visibility.hidden {
                 // restored meanwhile; a later hide request schedules a new pass
                 return;
             }
-            match self.platform.hide(!focus_moved, || self.is_hidden()) {
+            match self.platform.hide(!focus_moved) {
                 Ok(moved) => focus_moved |= moved,
                 Err(err) => log::error!("Failed to hide the native taskbar: {err:?}"),
             }
         }
     }
+}
+
+#[derive(Default)]
+struct TaskbarVisibility {
+    hidden: bool,
+    recovery_requested: bool,
 }

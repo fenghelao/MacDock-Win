@@ -64,13 +64,6 @@ export const Navigation = memo(() => {
 
       <div className={cs.body}>
         <div className={cs.group}>
-          <Item
-            route={RoutePath.Home}
-            isActive={location.pathname === "/"}
-            label={t("header.labels.home")}
-            icon={<Icon iconName="TbHome" />}
-            collapsed={collapsed}
-          />
           {[RoutePath.General, RoutePath.Security, RoutePath.Resource].map(Mapper)}
         </div>
 

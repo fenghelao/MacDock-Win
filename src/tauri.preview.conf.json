@@ -1,0 +1,21 @@
+{
+  "productName": "MacDock-Win",
+  "build": {
+    "devUrl": null
+  },
+  "bundle": {
+    "createUpdaterArtifacts": false,
+    "publisher": "fenghelao",
+    "shortDescription": "MacDock-Win Windows 11 desktop preview",
+    "longDescription": "A macOS-inspired desktop for Windows 11 based on Seelen UI",
+    "homepage": "https://github.com/fenghelao/MacDock-Win",
+    "windows": {
+      "webviewInstallMode": {
+        "type": "skip"
+      },
+      "nsis": {
+        "startMenuFolder": "MacDock-Win"
+      }
+    }
+  }
+}

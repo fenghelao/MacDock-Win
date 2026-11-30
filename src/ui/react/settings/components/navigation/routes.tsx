@@ -2,7 +2,6 @@ import { Icon } from "libs/ui/react/components/Icon";
 import type React from "react";
 
 export enum RoutePath {
-  Home = "/",
   General = "/general",
   Security = "/security",
   Resource = "/resources",
@@ -14,7 +13,6 @@ export enum RoutePath {
 }
 
 export const RouteIcons: { [key in RoutePath]?: React.ReactNode } = {
-  [RoutePath.Home]: <Icon iconName="TbHome" />,
   [RoutePath.General]: <Icon iconName="RiSettings3Fill" />,
   [RoutePath.Security]: <Icon iconName="MdSecurity" />,
   [RoutePath.Resource]: <Icon iconName="IoColorPalette" />,

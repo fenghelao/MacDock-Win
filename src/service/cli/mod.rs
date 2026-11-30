@@ -1,6 +1,12 @@
 pub mod processing;
 
-use slu_ipc::{ServiceIpc, messages::SvcAction};
+use std::time::Duration;
+
+use slu_ipc::{
+    AppIpc, IPC, ServiceIpc,
+    commands::AppCommand,
+    messages::{AppMessage, SvcAction},
+};
 
 use clap::{Arg, ArgAction, Command};
 
@@ -8,7 +14,7 @@ use crate::{
     SERVICE_DISPLAY_NAME,
     error::Result,
     logger::SluServiceLogger,
-    modules::{environment::EnvironmentManager, startup::StartupManager},
+    modules::{environment::EnvironmentManager, startup::StartupManager, taskbar::TaskbarManager},
 };
 
 pub struct ServiceSubcommands;
@@ -16,6 +22,7 @@ impl ServiceSubcommands {
     pub const INSTALL: &str = "install";
     pub const UNINSTALL: &str = "uninstall";
     pub const STOP: &str = "stop";
+    pub const RESTORE_WINDOWS_TASKBAR: &str = "restore-windows-taskbar";
 }
 
 pub fn get_cli() -> Command {
@@ -31,6 +38,8 @@ pub fn get_cli() -> Command {
             Command::new(ServiceSubcommands::UNINSTALL)
                 .about("Uninstalls the service (elevation required)."),
             Command::new(ServiceSubcommands::STOP).about("Stops the service."),
+            Command::new(ServiceSubcommands::RESTORE_WINDOWS_TASKBAR)
+                .about("Restores the Windows taskbar and exits MacDock-Win."),
         ])
         .args([Arg::new("startup")
             .short('S')
@@ -56,6 +65,20 @@ pub async fn handle_console_client() -> Result<()> {
         }
         Some((ServiceSubcommands::STOP, _)) => {
             ServiceIpc::send(SvcAction::Stop).await?;
+        }
+        Some((ServiceSubcommands::RESTORE_WINDOWS_TASKBAR, _)) => {
+            if ServiceIpc::can_stablish_connection() {
+                ServiceIpc::send(SvcAction::RecoverNativeTaskbar).await?;
+            } else {
+                TaskbarManager::instance().recover()?;
+            }
+            if AppIpc::can_stablish_connection() {
+                let _ = tokio::time::timeout(
+                    Duration::from_secs(2),
+                    AppIpc::send(AppMessage::Command(AppCommand::Quit)),
+                )
+                .await;
+            }
         }
         _ => {}
     }

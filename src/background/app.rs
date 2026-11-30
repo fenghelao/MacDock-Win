@@ -87,12 +87,9 @@ impl SeelenUI {
         let state = FULL_STATE.load();
         rust_i18n::set_locale(state.locale());
 
-        if state.is_weg_enabled() {
-            SeelenWeg::hide_native_taskbar();
-        }
-
         WIDGET_MANAGER.reconcile()?;
         platform::start()?;
+        SeelenWeg::monitor_native_taskbar();
         crate::widgets::webview::start_z_order_guard();
 
         std::thread::spawn(init_clipboard_manager);
@@ -125,12 +122,6 @@ impl SeelenUI {
         }
         if !crate::cli::shortcuts::SHORTCUTS_PAUSED.load(std::sync::atomic::Ordering::Acquire) {
             ServicePipe::request(SvcAction::SetShortcuts(resolved))?;
-        }
-
-        if state.is_weg_enabled() {
-            SeelenWeg::hide_native_taskbar();
-        } else {
-            SeelenWeg::restore_native_taskbar()?;
         }
 
         // Re-emit user and session so streaming mode redaction takes effect immediately.

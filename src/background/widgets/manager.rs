@@ -62,6 +62,32 @@ impl WidgetManager {
             .unwrap_or(false)
     }
 
+    pub fn docks_are_ready(&self, require_visible: bool) -> bool {
+        if GAME_MODE_ACTIVE.load(Ordering::Acquire) {
+            return false;
+        }
+        let state = FULL_STATE.load();
+        if !state.is_weg_enabled() {
+            return false;
+        }
+        let connected = MonitorManager::instance().get_cached_ids();
+        if connected.is_empty() {
+            return false;
+        }
+        let widget_id = WidgetId::known_weg();
+        self.deployments
+            .get(&widget_id, |deployment| {
+                connected.iter().all(|monitor_id| {
+                    state.is_widget_enable_on_monitor(&widget_id, monitor_id)
+                        && deployment.pods.any(|(label, pod)| {
+                            label.monitor_id.as_ref() == Some(monitor_id)
+                                && pod.dock_is_ready(require_visible)
+                        })
+                })
+            })
+            .unwrap_or(false)
+    }
+
     pub fn set_status(&self, label: &WidgetWebviewLabel, status: WidgetStatus) {
         self.deployments.get(&label.widget_id, |deploy| {
             deploy.pods.get(label, |instance| {

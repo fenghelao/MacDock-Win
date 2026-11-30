@@ -130,6 +130,8 @@ pub enum SvcAction {
         path: Option<std::path::PathBuf>,
     },
     RestoreNativeWallpaper,
+    /// Restores the native taskbar and keeps it visible for this service instance.
+    RecoverNativeTaskbar,
 }
 
 impl SvcAction {

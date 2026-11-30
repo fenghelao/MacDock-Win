@@ -4,6 +4,7 @@ import { Button, Select, Switch, Tooltip } from "antd";
 import { useTranslation } from "react-i18next";
 
 import { EnvConfig } from "../shared/config/infra.ts";
+import { DesktopDiagnostics } from "./DesktopDiagnostics.tsx";
 import cs from "./infra.module.css";
 
 import {
@@ -93,6 +94,8 @@ export function Information() {
           )}
         </SettingsSubGroup>
       </SettingsGroup>
+
+      <DesktopDiagnostics />
 
       {session.value && (
         <SettingsGroup>

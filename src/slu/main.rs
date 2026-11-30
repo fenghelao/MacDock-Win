@@ -37,6 +37,15 @@ async fn process_direct(cli: AppCli) -> Result<()> {
     match cli.command {
         AppCommand::Art(cmd) => art::process(cmd),
         AppCommand::Resource(cmd) => resources::process(cmd).await?,
+        AppCommand::RestoreWindowsTaskbar => {
+            let service = std::env::current_exe()?.with_file_name("slu-service.exe");
+            let status = std::process::Command::new(service)
+                .arg("restore-windows-taskbar")
+                .status()?;
+            if !status.success() {
+                return Err("Could not restore the Windows taskbar".into());
+            }
+        }
         _ => return Err("Command does not support direct execution".into()),
     }
     Ok(())

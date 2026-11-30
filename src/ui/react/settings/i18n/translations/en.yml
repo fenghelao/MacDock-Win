@@ -127,6 +127,19 @@ extras:
   backup_sync_description: Automatically back up and restore your settings via the cloud.
   clear_icons: Clear System Icons Cache
   clear_icons_tooltip: A restart could be required to fully take effect on all widgets
+  diagnostics:
+    title: Diagnostics and feedback
+    logs: Desktop logs
+    description: Save a local report with recent desktop diagnostics.
+    export: Export logs
+    saved: Diagnostic report saved.
+    review: Open report
+    show_in_folder: Show in folder
+    feedback: Report an issue
+    feedback_description: Review the report, then attach it with the steps to reproduce the issue.
+    report: Open GitHub Issues
+    export_failed: Could not export the diagnostic report. Try again.
+    open_failed: Could not open the destination.
   discord_rpc: Discord rich presence
   discord_rpc_description: Show everyone you've got style!
   exit: Quit/Exit

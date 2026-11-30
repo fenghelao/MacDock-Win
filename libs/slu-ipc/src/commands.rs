@@ -50,12 +50,15 @@ pub enum AppCommand {
     Quit,
     /// Restarts Seelen UI.
     Restart,
+    /// Restores the Windows taskbar and exits MacDock-Win.
+    RestoreWindowsTaskbar,
 }
 
 impl SluCliCommand for AppCommand {
     fn execution_mode(&self) -> CommandExecutionMode {
         match self {
             AppCommand::Art(_) => CommandExecutionMode::Direct,
+            AppCommand::RestoreWindowsTaskbar => CommandExecutionMode::Direct,
             AppCommand::Resource(r) => r.execution_mode(),
             _ => CommandExecutionMode::MainInstance,
         }

@@ -16,10 +16,7 @@ impl TaskbarSystem for WindowsTaskbar {
         Self
     }
 
-    fn hide<F>(&self, may_move_focus: bool, still_hidden: F) -> Result<bool>
-    where
-        F: Fn() -> bool,
-    {
+    fn hide(&self, may_move_focus: bool) -> Result<bool> {
         // Enumerated on every check: taskbars can be created (explorer restart, new monitor)
         // or destroyed while a pass is running.
         let handles = get_taskbars_handles()?;
@@ -55,10 +52,6 @@ impl TaskbarSystem for WindowsTaskbar {
             }
         }
 
-        // moving the focus can take a while, don't hide a taskbar restored meanwhile
-        if !still_hidden() {
-            return Ok(focus_moved);
-        }
         for hwnd in &handles {
             if WindowsApi::is_window_visible(*hwnd) {
                 log::debug!("Hiding visible native taskbar {:?}", hwnd.0);
