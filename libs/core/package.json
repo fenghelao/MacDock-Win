@@ -46,7 +46,7 @@
     "@tauri-apps/plugin-dialog": "^2.8.0"
   },
   "devDependencies": {
-    "@types/node": "^25.6.0",
+    "@types/node": "^26.6.11",
     "tsx": "^4.19.3",
     "typescript": "^5.9.3"
   }
