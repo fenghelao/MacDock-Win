@@ -21,6 +21,10 @@ path = "slu/main.rs"
 name = "slu-service"
 path = "service/main.rs"
 
+[[bin]]
+name = "hardware-monitor-controller"
+path = "hardware-monitor-controller.rs"
+
 [build-dependencies]
 tauri-build = { workspace = true, features = [] }
 slu-utils = { workspace = true }

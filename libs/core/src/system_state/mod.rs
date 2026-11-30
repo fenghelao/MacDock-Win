@@ -1,6 +1,7 @@
 mod bluetooth;
 mod clipboard;
 mod components;
+mod fan_curve;
 mod fonts;
 mod language;
 mod media;
@@ -24,6 +25,7 @@ mod window_state;
 pub use bluetooth::*;
 pub use clipboard::*;
 pub use components::*;
+pub use fan_curve::*;
 pub use fonts::*;
 pub use language::*;
 pub use media::*;
