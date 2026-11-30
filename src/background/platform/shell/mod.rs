@@ -51,3 +51,8 @@ pub fn file_display_name(path: &Path) -> Result<String> {
 pub fn open_native_start_menu() -> Result<()> {
     imp::open_native_start_menu()
 }
+
+/// Opens the OS overlay for selecting and capturing part of the screen.
+pub fn open_screenshot() -> Result<()> {
+    imp::open_screenshot()
+}

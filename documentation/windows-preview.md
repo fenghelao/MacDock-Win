@@ -7,6 +7,9 @@ Authenticode signature.
 The preview shares the application identifier `com.seelen.seelen-ui` and the login service with Seelen UI. Use an
 isolated Windows 11 machine or VM for the install and uninstall tests when Seelen UI is already in use.
 
+Press **Ctrl + Alt + A** to open Windows Snipping Tool. If another app already registered that combination, use **Ctrl +
+Alt + Shift + A** for MacDock-Win. You can change the binding under **Settings → Shortcuts → Take a Region Screenshot**.
+
 ## Build the installer
 
 Use the Windows x64 MSVC Rust toolchain and install the repository dependencies with `npm ci`. Stage an authorized x64

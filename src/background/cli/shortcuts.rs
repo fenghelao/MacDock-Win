@@ -2,12 +2,19 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use seelen_core::{
     handlers::SeelenEvent,
-    state::shortcuts::{ResolvedShortcut, resolve_shortcuts, system_shortcut_declarations},
+    state::shortcuts::{
+        ResolvedShortcut, SCREENSHOT_SHORTCUT, resolve_shortcuts, system_shortcut_declarations,
+    },
 };
 use slu_ipc::messages::SvcAction;
 
 use crate::{
-    app::emit_to_webviews, cli::ServicePipe, error::Result, resources::RESOURCES, state::FULL_STATE,
+    app::emit_to_webviews,
+    cli::ServicePipe,
+    error::{Result, ResultLogExt},
+    resources::RESOURCES,
+    state::FULL_STATE,
+    windows_api::event_window::set_screenshot_shortcut,
 };
 
 pub static SHORTCUTS_PAUSED: AtomicBool = AtomicBool::new(false);
@@ -24,12 +31,25 @@ pub fn toggle_pause() -> Result<()> {
     Ok(())
 }
 
+pub fn set_shortcuts(mut shortcuts: Vec<ResolvedShortcut>) -> Result<()> {
+    // The screenshot key is registered with Windows so applications such as QQ
+    // can keep using a combination they have already registered.
+    let screenshot_keys = shortcuts
+        .iter()
+        .find(|shortcut| shortcut.command == [SCREENSHOT_SHORTCUT])
+        .map(|shortcut| shortcut.keys.as_slice())
+        .unwrap_or_default();
+    set_screenshot_shortcut(screenshot_keys, &shortcuts).log_error();
+    shortcuts.retain(|shortcut| shortcut.command != [SCREENSHOT_SHORTCUT]);
+    ServicePipe::request(SvcAction::SetShortcuts(shortcuts))
+}
+
 fn send_all() -> Result<()> {
     let state = FULL_STATE.load();
     let widgets = RESOURCES.widgets();
     let widget_refs: Vec<_> = widgets.iter().map(|w| w.as_ref()).collect();
     let (resolved, _) = resolve_shortcuts(&state.settings, &widget_refs);
-    ServicePipe::request(SvcAction::SetShortcuts(resolved))
+    set_shortcuts(resolved)
 }
 
 fn send_pause_only() -> Result<()> {
@@ -57,5 +77,5 @@ fn send_pause_only() -> Result<()> {
         })
         .into_iter()
         .collect();
-    ServicePipe::request(SvcAction::SetShortcuts(shortcuts))
+    set_shortcuts(shortcuts)
 }

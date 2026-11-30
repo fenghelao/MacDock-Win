@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::state::Widget;
 
+pub const SCREENSHOT_SHORTCUT: &str = "screenshot";
+
 /// Declaration for a system-level shortcut (not attached to any specific widget definition).
 /// Hardcoded in Rust; exposed to the frontend via the `StateGetSystemShortcuts` command.
 /// The user can override keys via `SluShortcutsSettings.shortcuts`.
@@ -204,7 +206,7 @@ pub fn system_shortcut_declarations() -> Vec<SystemShortcutDeclaration> {
         });
     }
 
-    // ---- Misc (readonly) ----
+    // ---- Misc ----
     decls.push(decl!(
         "service-force-restart",
         "t:shortcuts.labels.misc_force_restart",
@@ -224,6 +226,12 @@ pub fn system_shortcut_declarations() -> Vec<SystemShortcutDeclaration> {
         "t:shortcuts.labels.pause_toggle",
         cmd!["toggle-shortcuts-pause"],
         cmd!["Ctrl", "Win", "Alt", "P"]
+    ));
+    decls.push(decl!(
+        SCREENSHOT_SHORTCUT,
+        "t:shortcuts.labels.screenshot",
+        cmd![SCREENSHOT_SHORTCUT],
+        cmd!["Ctrl", "Alt", "A"]
     ));
 
     decls

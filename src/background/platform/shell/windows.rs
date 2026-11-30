@@ -46,3 +46,7 @@ pub fn file_display_name(path: &Path) -> Result<String> {
 pub fn open_native_start_menu() -> Result<()> {
     Keyboard::new().send_keys("{win}")
 }
+
+pub fn open_screenshot() -> Result<()> {
+    super::open("ms-screenclip:")
+}

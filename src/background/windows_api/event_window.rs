@@ -1,13 +1,22 @@
+use seelen_core::state::shortcuts::ResolvedShortcut;
 use slu_utils::windows::WindowsString;
-use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering};
+use std::{
+    cell::Cell,
+    sync::atomic::{AtomicIsize, AtomicU32, Ordering},
+};
+use win_hotkeys::VKey;
 use windows::Win32::{
-    Foundation::{HWND, LPARAM, LRESULT, WPARAM},
+    Foundation::{ERROR_HOTKEY_ALREADY_REGISTERED, HWND, LPARAM, LRESULT, WPARAM},
     System::{
         DataExchange::AddClipboardFormatListener,
         Power::RegisterSuspendResumeNotification,
         RemoteDesktop::{NOTIFY_FOR_ALL_SESSIONS, WTSRegisterSessionNotification},
     },
     UI::{
+        Input::KeyboardAndMouse::{
+            HOT_KEY_MODIFIERS, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN,
+            RegisterHotKey, UnregisterHotKey,
+        },
         Shell::{
             Common::ITEMIDLIST, SHCNRF_SOURCE, SHChangeNotifyEntry, SHChangeNotifyRegister,
             SHGetSpecialFolderLocation,
@@ -16,7 +25,7 @@ use windows::Win32::{
             ChangeWindowMessageFilterEx, CreateWindowExW, DEVICE_NOTIFY_WINDOW_HANDLE,
             DefWindowProcW, DispatchMessageW, GetMessageW, MSG, MSGFLT_ALLOW, PostQuitMessage,
             RegisterClassW, RegisterShellHookWindow, RegisterWindowMessageW, TranslateMessage,
-            WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_CLIPBOARDUPDATE, WM_DESTROY,
+            WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_CLIPBOARDUPDATE, WM_DESTROY, WM_HOTKEY,
             WM_WTSSESSION_CHANGE, WNDCLASSW, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
         },
     },
@@ -25,7 +34,7 @@ use windows::Win32::{
 use crate::{
     error::{AppError, Result, ResultLogExt, WindowsResultExt},
     event_manager,
-    platform::session,
+    platform::{session, shell},
     utils::spawn_named_thread,
     widgets::manager::WIDGET_MANAGER,
 };
@@ -40,6 +49,19 @@ pub static BACKGROUND_HWND: AtomicIsize = AtomicIsize::new(0);
 
 /// Window message sent to the background window when the recycle bin state changes.
 pub const WM_TRASH_BIN_NOTIFY: u32 = WM_APP + 100;
+const WM_SET_SCREENSHOT_SHORTCUT: u32 = WM_APP + 101;
+const SCREENSHOT_HOTKEY_ID: i32 = 1;
+const SCREENSHOT_ALLOW_FALLBACK: usize = 1 << 16;
+const DEFAULT_SCREENSHOT: (HOT_KEY_MODIFIERS, u32) =
+    (HOT_KEY_MODIFIERS(MOD_CONTROL.0 | MOD_ALT.0), b'A' as u32);
+const FALLBACK_SCREENSHOT: (HOT_KEY_MODIFIERS, u32) = (
+    HOT_KEY_MODIFIERS(MOD_CONTROL.0 | MOD_ALT.0 | MOD_SHIFT.0),
+    b'A' as u32,
+);
+
+thread_local! {
+    static SCREENSHOT_HOTKEY: Cell<Option<(HOT_KEY_MODIFIERS, u32)>> = const { Cell::new(None) };
+}
 
 /// CSIDL for the Recycle Bin virtual folder.
 const CSIDL_BITBUCKET: i32 = 0x000a;
@@ -169,7 +191,33 @@ impl BgWindowProc {
     ) -> LRESULT {
         unsafe {
             if msg == WM_DESTROY {
+                update_screenshot_hotkey(hwnd, None, false).log_error();
                 PostQuitMessage(0);
+                return LRESULT(0);
+            }
+
+            if msg == WM_SET_SCREENSHOT_SHORTCUT {
+                let key = l_param.0 as u32;
+                let modifiers = HOT_KEY_MODIFIERS((w_param.0 & !SCREENSHOT_ALLOW_FALLBACK) as u32);
+                let binding = (key != 0).then_some((modifiers, key));
+                let allow_fallback = w_param.0 & SCREENSHOT_ALLOW_FALLBACK != 0;
+                if let Err(err) = update_screenshot_hotkey(hwnd, binding, allow_fallback) {
+                    log::warn!("Could not register the region screenshot shortcut: {err}");
+                }
+                return LRESULT(0);
+            }
+
+            if msg == WM_HOTKEY && w_param.0 == SCREENSHOT_HOTKEY_ID as usize {
+                let matches_current = SCREENSHOT_HOTKEY.get().is_some_and(|(modifiers, key)| {
+                    let event = l_param.0 as u32;
+                    let event_modifiers = event & 0xFFFF & !MOD_NOREPEAT.0;
+                    event >> 16 == key && event_modifiers == modifiers.0
+                });
+                if matches_current && session::is_interactive() {
+                    spawn_named_thread("Region Screenshot", || {
+                        shell::open_screenshot().log_error()
+                    });
+                }
                 return LRESULT(0);
             }
 
@@ -249,4 +297,122 @@ where
     BgWindowProc::subscribe(move |arg| {
         callback(arg.0, arg.1, arg.2).log_error();
     });
+}
+
+/// Updates the global screenshot registration on the thread that owns the window.
+pub fn set_screenshot_shortcut(keys: &[String], shortcuts: &[ResolvedShortcut]) -> Result<()> {
+    let handle = BACKGROUND_HWND.load(Ordering::Relaxed);
+    if handle == 0 {
+        return Ok(());
+    }
+    let binding = if keys.is_empty() {
+        None
+    } else {
+        match parse_screenshot_hotkey(keys) {
+            Ok(binding) => Some(binding),
+            Err(err) => {
+                log::warn!("Invalid region screenshot shortcut: {err}");
+                None
+            }
+        }
+    };
+    let allow_fallback = binding == Some(DEFAULT_SCREENSHOT)
+        && !shortcuts.iter().any(|shortcut| {
+            parse_screenshot_hotkey(&shortcut.keys).ok() == Some(FALLBACK_SCREENSHOT)
+        });
+    let (modifiers, key) = binding.unwrap_or((HOT_KEY_MODIFIERS(0), 0));
+    let options = if allow_fallback {
+        modifiers.0 as usize | SCREENSHOT_ALLOW_FALLBACK
+    } else {
+        modifiers.0 as usize
+    };
+    WindowsApi::post_message(
+        HWND(handle as _),
+        WM_SET_SCREENSHOT_SHORTCUT,
+        options,
+        key as isize,
+    )
+}
+
+fn parse_screenshot_hotkey(keys: &[String]) -> Result<(HOT_KEY_MODIFIERS, u32)> {
+    let mut modifiers = HOT_KEY_MODIFIERS(0);
+    let mut trigger = None;
+    for name in keys {
+        let key = VKey::from_keyname(name)?;
+        if key.is_control_key() {
+            modifiers |= MOD_CONTROL;
+        } else if key.is_menu_key() {
+            modifiers |= MOD_ALT;
+        } else if key.is_shift_key() {
+            modifiers |= MOD_SHIFT;
+        } else if key.is_windows_key() {
+            modifiers |= MOD_WIN;
+        } else if trigger.replace(u32::from(key.to_vk_code())).is_some() {
+            return Err("The region screenshot shortcut supports one non-modifier key".into());
+        }
+    }
+    match trigger {
+        Some(key) if key != 0 && modifiers.0 != 0 => Ok((modifiers, key)),
+        _ => Err("The region screenshot shortcut requires a modifier and a trigger key".into()),
+    }
+}
+
+fn update_screenshot_hotkey(
+    hwnd: HWND,
+    binding: Option<(HOT_KEY_MODIFIERS, u32)>,
+    allow_fallback: bool,
+) -> Result<()> {
+    let current = SCREENSHOT_HOTKEY.get();
+    if current == binding {
+        return Ok(());
+    }
+    if current.is_some() {
+        unsafe { UnregisterHotKey(Some(hwnd), SCREENSHOT_HOTKEY_ID)? };
+        SCREENSHOT_HOTKEY.set(None);
+    }
+    let Some((modifiers, key)) = binding else {
+        return Ok(());
+    };
+    let register = |modifiers, key| unsafe {
+        RegisterHotKey(
+            Some(hwnd),
+            SCREENSHOT_HOTKEY_ID,
+            modifiers | MOD_NOREPEAT,
+            key,
+        )
+    };
+    let active = match register(modifiers, key) {
+        Ok(()) => (modifiers, key),
+        Err(err)
+            if allow_fallback && err.code() == ERROR_HOTKEY_ALREADY_REGISTERED.to_hresult() =>
+        {
+            register(FALLBACK_SCREENSHOT.0, FALLBACK_SCREENSHOT.1)?;
+            log::info!("Ctrl+Alt+A is in use; region screenshot is available on Ctrl+Alt+Shift+A");
+            FALLBACK_SCREENSHOT
+        }
+        Err(err) => return Err(err.into()),
+    };
+    SCREENSHOT_HOTKEY.set(Some(active));
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn screenshot_hotkey_normalizes_modifier_aliases() {
+        let keys = ["RAlt", "LCtrl", "A"].map(String::from);
+        assert_eq!(
+            parse_screenshot_hotkey(&keys).unwrap(),
+            (MOD_CONTROL | MOD_ALT, u32::from(b'A'))
+        );
+    }
+
+    #[test]
+    fn screenshot_hotkey_requires_one_trigger_and_at_least_one_modifier() {
+        assert!(parse_screenshot_hotkey(&["Ctrl", "Alt"].map(String::from)).is_err());
+        assert!(parse_screenshot_hotkey(&["A"].map(String::from)).is_err());
+        assert!(parse_screenshot_hotkey(&["Ctrl", "A", "B"].map(String::from)).is_err());
+    }
 }

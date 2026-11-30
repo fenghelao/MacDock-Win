@@ -100,6 +100,9 @@ pub async fn process_app_command(cmd: AppCommand) -> Result<()> {
         AppCommand::ToggleShortcutsPause => {
             shortcuts::toggle_pause()?;
         }
+        AppCommand::Screenshot => {
+            crate::platform::shell::open_screenshot()?;
+        }
         // deferred so the IPC response reaches the client before the process goes down
         AppCommand::Quit => {
             tokio::spawn(async {

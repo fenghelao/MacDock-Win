@@ -52,6 +52,8 @@ pub enum AppCommand {
     Restart,
     /// Restores the Windows taskbar and exits MacDock-Win.
     RestoreWindowsTaskbar,
+    /// Opens the Windows region screenshot overlay.
+    Screenshot,
 }
 
 impl SluCliCommand for AppCommand {

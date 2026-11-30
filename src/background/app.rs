@@ -5,7 +5,7 @@ use seelen_core::state::shortcuts::resolve_shortcuts;
 
 use crate::{
     APP_HANDLE,
-    cli::ServicePipe,
+    cli::{ServicePipe, shortcuts},
     error::{Result, ResultLogExt},
     migrations::Migrations,
     platform::{self, startup},
@@ -104,7 +104,7 @@ impl SeelenUI {
         let (resolved, _) = resolve_shortcuts(&state.settings, &widget_refs);
 
         if !crate::cli::shortcuts::SHORTCUTS_PAUSED.load(std::sync::atomic::Ordering::Acquire) {
-            ServicePipe::request(SvcAction::SetShortcuts(resolved))?;
+            shortcuts::set_shortcuts(resolved)?;
         }
 
         Ok(())
@@ -121,7 +121,7 @@ impl SeelenUI {
             show_shortcut_conflict_popup().log_error();
         }
         if !crate::cli::shortcuts::SHORTCUTS_PAUSED.load(std::sync::atomic::Ordering::Acquire) {
-            ServicePipe::request(SvcAction::SetShortcuts(resolved))?;
+            shortcuts::set_shortcuts(resolved)?;
         }
 
         // Re-emit user and session so streaming mode redaction takes effect immediately.
