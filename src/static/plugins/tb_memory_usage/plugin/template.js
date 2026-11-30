@@ -14,4 +14,4 @@ units.forEach((unitSize) => {
   }
 });
 
-return [Icon({ name: "FaMemory" }), " ", used.toFixed(0) + unit + " / " + total.toFixed(0) + unit];
+return `RAM ${used.toFixed(0)}/${total.toFixed(0)} ${unit}`;

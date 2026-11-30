@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { AppOrFileWegItem } from "../../types.ts";
   import { settingsState } from "../../state/settings.svelte.ts";
-  import { getWindowsForItem, windowsState } from "../../state/windows.svelte.ts";
+  import { dockTrayState } from "../../state/tray.svelte.ts";
+  import { getWindowsForItem, interactables, windowsState } from "../../state/windows.svelte.ts";
   import UserApplicationItem from "./UserApplicationItem.svelte";
 
   interface Props {
@@ -12,6 +13,9 @@
   let { item, isOverlay = false }: Props = $props();
 
   const windows = $derived(getWindowsForItem(item, windowsState.dockWindows));
+  const runningInBackground = $derived(
+    windows.length === 0 && (dockTrayState.isRunning(item) || getWindowsForItem(item, interactables.value).length > 0),
+  );
   const settings = $derived(settingsState.value as any);
   const showAsSeparatedItems = $derived(settings?.splitWindows);
 </script>
@@ -26,5 +30,5 @@
     {/each}
   </div>
 {:else}
-  <UserApplicationItem {item} {windows} />
+  <UserApplicationItem {item} {windows} {runningInBackground} />
 {/if}

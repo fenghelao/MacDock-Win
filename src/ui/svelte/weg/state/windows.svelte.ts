@@ -3,6 +3,7 @@ import { type FocusedApp, SeelenWegSide, type UserAppWindow, type UserAppWindowC
 import { settingsState } from "./settings.svelte.ts";
 import { debounce } from "lodash";
 import type { AppOrFileWegItem } from "../types.ts";
+import { createDockWindowMatcher } from "../dockTray.ts";
 import {
   focused,
   interactables,
@@ -97,21 +98,11 @@ class WindowsState {
 
 export const windowsState = new WindowsState();
 
-// on change of this function update src\background\widgets\weg\cli.rs too.
 export function getWindowsForItem(
   item: AppOrFileWegItem,
   windows: UserAppWindow[],
 ): UserAppWindow[] {
-  const itemCommand = item.relaunch?.command.toLowerCase();
-  const itemPath = item.path.toLowerCase();
-
-  return windows.filter((w) => {
-    if (w.umid) {
-      return item.umid === w.umid;
-    }
-    const winPath = w.process.path?.toLowerCase() ?? "";
-    return winPath !== "" && (itemCommand === winPath || itemPath === winPath);
-  });
+  return windows.filter(createDockWindowMatcher(item));
 }
 
 $effect.root(() => {

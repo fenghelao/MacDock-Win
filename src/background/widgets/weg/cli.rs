@@ -3,7 +3,7 @@ use slu_ipc::commands::WegCommand;
 
 use seelen_core::{
     state::{WegItem, WegItemData},
-    system_state::UserAppWindow,
+    system_state::{RelaunchArguments, UserAppWindow},
 };
 
 use crate::{
@@ -15,44 +15,6 @@ use crate::{
     state::WEG_ITEMS_MANAGER,
     system_modules::apps::UserAppsManager,
 };
-
-/// Mirrors `getWindowsForItem` from the frontend (`windows.ts`).
-///
-/// Grouping rules:
-///   1. Window has a umid  → matched only by exact umid equality. Path is not used.
-///      If no item has that umid, a new item will be created for it.
-///   2. Window has no umid → matched by exact path (item.relaunch.command or item.path).
-///
-/// note: on update of this function check src\ui\react\weg\modules\shared\state\windows.ts both should work the same
-fn get_windows_for_item<'a>(
-    item: &WegItemData,
-    interactables: &'a [UserAppWindow],
-) -> Vec<&'a UserAppWindow> {
-    let item_command = item.relaunch.as_ref().map(|r| r.command.to_lowercase());
-    let item_path = item.path.to_string_lossy().to_lowercase();
-
-    interactables
-        .iter()
-        .filter(|w| {
-            if w.umid.is_some() {
-                return item.umid == w.umid;
-            }
-
-            let win_path = w
-                .process
-                .path
-                .as_ref()
-                .map(|p| p.to_string_lossy().to_lowercase())
-                .unwrap_or_default();
-
-            if win_path.is_empty() {
-                return false;
-            }
-
-            item_command.as_deref() == Some(win_path.as_str()) || item_path == win_path
-        })
-        .collect()
-}
 
 pub fn process(cmd: WegCli) -> Result<()> {
     #[allow(irrefutable_let_patterns)]
@@ -110,4 +72,114 @@ pub fn process(cmd: WegCli) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Mirrors the Dock executable matching in src/ui/svelte/weg/dockTray.ts.
+fn get_windows_for_item<'a>(
+    item: &WegItemData,
+    interactables: &'a [UserAppWindow],
+) -> Vec<&'a UserAppWindow> {
+    let item_command = item
+        .relaunch
+        .as_ref()
+        .map(|r| normalize_windows_path(&r.command));
+    let item_path = normalize_windows_path(&item.path.to_string_lossy());
+    let has_launch_args = item
+        .relaunch
+        .as_ref()
+        .and_then(|r| r.args.as_ref())
+        .is_some_and(|args| match args {
+            RelaunchArguments::Array(args) => !args.is_empty(),
+            RelaunchArguments::String(args) => !args.is_empty(),
+        });
+    let runtime_paths = if item.umid.as_deref().is_none_or(str::is_empty) && !has_launch_args {
+        dock_runtime_paths(item_command.as_deref().unwrap_or(&item_path))
+    } else {
+        Vec::new()
+    };
+
+    interactables
+        .iter()
+        .filter(|w| {
+            if let Some(umid) = w.umid.as_deref().filter(|umid| !umid.is_empty()) {
+                return item.umid.as_deref() == Some(umid);
+            }
+
+            let Some(path) = &w.process.path else {
+                return false;
+            };
+            let win_path = normalize_windows_path(&path.to_string_lossy());
+            !win_path.is_empty()
+                && (item_command.as_deref() == Some(&win_path)
+                    || item_path == win_path
+                    || runtime_paths.contains(&win_path))
+        })
+        .collect()
+}
+
+fn normalize_windows_path(path: &str) -> String {
+    let normalized = path.replace('/', "\\").to_lowercase();
+    if let Some(unc_path) = normalized.strip_prefix("\\\\?\\unc\\") {
+        return format!("\\\\{unc_path}");
+    }
+    if let Some(path) = normalized.strip_prefix("\\\\?\\") {
+        return path.to_owned();
+    }
+    normalized
+}
+
+fn dock_runtime_paths(executable: &str) -> Vec<String> {
+    let relative_path = if matches!(executable.as_bytes(), [b'a'..=b'z', b':', b'\\', ..]) {
+        &executable[3..]
+    } else if let Some(unc_path) = executable.strip_prefix("\\\\") {
+        let mut parts = unc_path.splitn(3, '\\');
+        match (parts.next(), parts.next(), parts.next()) {
+            (Some(server), Some(share), Some(path)) if !server.is_empty() && !share.is_empty() => {
+                path
+            }
+            _ => return Vec::new(),
+        }
+    } else {
+        return Vec::new();
+    };
+    if !relative_path
+        .strip_suffix(".exe")
+        .is_some_and(|stem| !stem.is_empty())
+    {
+        return Vec::new();
+    }
+    let Some((root, file)) = executable.rsplit_once('\\') else {
+        return Vec::new();
+    };
+    let mut paths = vec![format!("{root}\\app\\{file}")];
+    if let Some(stem) = file
+        .strip_suffix("launcher.exe")
+        .filter(|stem| !stem.is_empty())
+    {
+        paths.push(format!("{root}\\main\\current_new\\{stem}.exe"));
+    }
+    paths
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn runtime_paths_match_within_the_same_installation() {
+        let feishu = normalize_windows_path(r"D:\Apps\Feishu\Feishu.exe");
+        assert_eq!(
+            dock_runtime_paths(&feishu),
+            [r"d:\apps\feishu\app\feishu.exe"]
+        );
+        let dingtalk = normalize_windows_path(r"\\?\D:\Apps\DingTalk\DingtalkLauncher.exe");
+        assert_eq!(
+            dock_runtime_paths(&dingtalk),
+            [
+                r"d:\apps\dingtalk\app\dingtalklauncher.exe",
+                r"d:\apps\dingtalk\main\current_new\dingtalk.exe"
+            ]
+        );
+        assert!(dock_runtime_paths(r"dingtalklauncher.exe").is_empty());
+    }
 }

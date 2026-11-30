@@ -164,58 +164,52 @@
   }
 
   .weg-item-open-sign {
-    position: absolute;
-    width: 3px;
-    height: 3px;
-    border-radius: var(--radius-full);
-    background-color: var(--color-gray-600);
-    opacity: 0;
+    --sign-size: 5px;
+    --sign-offset: max(calc(var(--config-padding) / -2), calc(var(--sign-size) / 2 - var(--config-padding)));
 
-    transition-property: width, height, opacity, background-color, border-radius;
+    position: absolute;
+    width: var(--sign-size);
+    height: var(--sign-size);
+    pointer-events: none;
+    border-radius: var(--radius-full);
+    outline: 1px solid var(--slu-std-fg-muted-color);
+    outline-offset: -1px;
+
+    transition-property: width, height, background-color;
     transition-duration: 0.2s;
     transition-timing-function: linear;
 
     .top & {
       left: 50%;
-      top: calc(var(--config-padding) / 2 * -1);
+      top: var(--sign-offset);
       transform: translate(-50%, -50%);
     }
 
     .bottom & {
       left: 50%;
-      bottom: calc(var(--config-padding) / 2 * -1);
+      bottom: var(--sign-offset);
       transform: translate(-50%, 50%);
     }
 
     .left & {
       top: 50%;
-      left: calc(var(--config-padding) / 2 * -1);
+      left: var(--sign-offset);
       transform: translate(-50%, -50%);
     }
 
     .right & {
       top: 50%;
-      right: calc(var(--config-padding) / 2 * -1);
+      right: var(--sign-offset);
       transform: translate(50%, -50%);
     }
 
     &.weg-item-open-sign-active {
-      opacity: 1;
+      outline: none;
+      background-color: var(--slu-std-fg-color);
     }
 
     &.weg-item-open-sign-focused {
-      background-color: var(--slu-std-ui-color);
-
-      .vertical & {
-        height: 50%;
-      }
-
-      .horizontal & {
-        width: 50%;
-      }
-    }
-
-    &.weg-item-open-sign-attention {
+      --sign-size: 7px;
       background-color: var(--slu-std-ui-color);
     }
   }

@@ -16,9 +16,10 @@
   interface Props {
     item: AppOrFileWegItem;
     windows: UserAppWindow[];
+    runningInBackground?: boolean;
   }
 
-  let { item, windows }: Props = $props();
+  let { item, windows, runningInBackground = false }: Props = $props();
 
   const settings = $derived(settingsState.value as any);
 
@@ -148,15 +149,14 @@
     </div>
   {/if}
 
-  {#if !settings?.showWindowTitle}
-    <div
-      class="weg-item-open-sign"
-      class:weg-item-open-sign-active={windows.length > 0}
-      class:weg-item-open-sign-focused={isFocused}
-      class:weg-item-open-sign-attention={needsAttention}
-    >
-    </div>
-  {/if}
+  <div
+    class="weg-item-open-sign"
+    class:weg-item-open-sign-active={windows.length > 0 || runningInBackground}
+    class:weg-item-open-sign-focused={isFocused}
+    class:weg-item-open-sign-attention={needsAttention}
+    aria-hidden="true"
+  >
+  </div>
 </div>
 
 <style>

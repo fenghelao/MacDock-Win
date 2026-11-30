@@ -117,18 +117,3 @@
     }
   }
 }
-
-.weg-item-overlay {
-  .weg-item-open-sign {
-    width: 4px;
-    height: 4px;
-    border-radius: var(--radius-full);
-    background-color: oklch(from var(--slu-std-fg-color) l c h / 0.72);
-
-    &.weg-item-open-sign-focused {
-      width: 5px;
-      height: 5px;
-      background-color: var(--slu-std-ui-color);
-    }
-  }
-}
