@@ -86,23 +86,24 @@ impl TrayState {
         true
     }
 
-    /// Image of the icon handle, converted and written to disk only the first time
-    /// it is seen for the owner.
+    /// Reads the submitted icon image and reuses the file when its pixels are already cached.
     fn icon_image(&self, owner_key: &str, icon_handle: isize) -> Option<SavedIconImage> {
+        let pixels = icon_pixels(icon_handle)?;
+        let hash = image_to_hash(&pixels);
         if let Some(image) = self
             .images
-            .get(owner_key, |images| images.get(&icon_handle).cloned())
+            .get(owner_key, |images| images.get(&hash).cloned())
             .flatten()
         {
             return Some(image);
         }
 
-        let image = save_icon_image(owner_key, icon_handle)?;
+        let image = save_icon_image(owner_key, &pixels, hash.clone())?;
         self.images.with_lock(|images| {
             images
                 .entry(owner_key.to_string())
                 .or_default()
-                .insert(icon_handle, image.clone());
+                .insert(hash, image.clone());
         });
         Some(image)
     }
@@ -209,9 +210,10 @@ impl TrayState {
         }
         let icon_data = &icon_data;
 
-        if !has_change(&icon, icon_data) {
+        if icon_data.icon_handle.is_none() && !has_metadata_change(&icon, icon_data) {
             return None;
         }
+        let previous = icon.clone();
 
         if let Some(uid) = icon_data.uid {
             icon.uid = Some(uid);
@@ -232,9 +234,8 @@ impl TrayState {
             icon.tooltip = tooltip.clone();
         }
 
-        // Avoid re-reading the icon image if it's the same as the existing icon.
+        // NIF_ICON submits image content. A reused handle alone cannot identify its pixels.
         if let Some(icon_handle) = icon_data.icon_handle
-            && icon.icon_handle != Some(icon_handle)
             && let Some(image) = self.icon_image(
                 &image_owner_key(icon.window_handle, &icon.session_id),
                 icon_handle,
@@ -258,6 +259,9 @@ impl TrayState {
             icon.is_visible = is_visible;
         }
 
+        if icon == previous {
+            return None;
+        }
         self.icons.upsert(icon.session_id.clone(), icon.clone());
         Some(SystrayEvent::IconUpdate(icon))
     }
@@ -453,9 +457,7 @@ fn window_program_path(icon_data: &IconEventData) -> Option<PathBuf> {
         .and_then(|handle| Window::from(handle).exe_path().ok_logged())
 }
 
-/// Key the icon images are cached and named by: the owner window identity, as
-/// `HICON` handles are only unique per process lifetime, or the session id for
-/// icons without window.
+/// Owner window identity, or the session id for icons without an owner window.
 fn image_owner_key(window: Option<WindowIdentity>, session_id: &str) -> String {
     match window {
         Some(window) => window.to_string(),
@@ -463,25 +465,37 @@ fn image_owner_key(window: Option<WindowIdentity>, session_id: &str) -> String {
     }
 }
 
+fn icon_pixels(icon_handle: isize) -> Option<image::RgbaImage> {
+    if icon_handle == 0 {
+        // A transparent image preserves the tray slot and bypasses the fallback icon.
+        return Some(image::RgbaImage::new(1, 1));
+    }
+    convert_hicon_to_rgba_image(&HICON(icon_handle as _)).ok()
+}
+
 /// Saves the icon image as png in the temp dir, unless it is already there.
-fn save_icon_image(owner_key: &str, icon_handle: isize) -> Option<SavedIconImage> {
-    let img = convert_hicon_to_rgba_image(&HICON(icon_handle as _)).ok()?;
+fn save_icon_image(
+    owner_key: &str,
+    pixels: &image::RgbaImage,
+    hash: String,
+) -> Option<SavedIconImage> {
     let path = SEELEN_COMMON
         .app_temp_dir()
-        .join(format!("{owner_key}__{:x}.png", icon_handle as usize));
+        .join(format!("{owner_key}__{hash}.png"));
     if !path.exists() {
-        img.save(&path).ok_logged()?;
+        pixels.save(&path).ok_logged()?;
     }
     Some(SavedIconImage {
-        hash: image_to_hash(&img),
+        hash,
         path,
-        is_glyph: is_glyph_image(&img),
+        is_glyph: is_glyph_image(pixels),
     })
 }
 
 /// Computes a hash of the icon image.
 fn image_to_hash(icon_image: &image::RgbaImage) -> String {
     let mut hasher = DefaultHasher::new();
+    icon_image.dimensions().hash(&mut hasher);
     icon_image.as_raw().hash(&mut hasher);
     format!("{:x}", hasher.finish())
 }
@@ -499,17 +513,14 @@ fn is_glyph_image(icon_image: &image::RgbaImage) -> bool {
     visible.all(|rgb| rgb == base)
 }
 
-/// Checks if the icon would change from the given patch.
-fn has_change(icon: &SysTrayIcon, data: &TrayIconPatch) -> bool {
+/// Checks whether the patch changes icon metadata without reading HICON pixels.
+fn has_metadata_change(icon: &SysTrayIcon, data: &TrayIconPatch) -> bool {
     data.uid.is_some_and(|uid| icon.uid != Some(uid))
         || data
             .window_handle
             .is_some_and(|handle| icon.window_handle.map(|w| w.handle) != Some(handle))
         || data.guid.is_some_and(|guid| icon.guid != Some(guid))
         || data.tooltip.as_ref().is_some_and(|t| &icon.tooltip != t)
-        || data
-            .icon_handle
-            .is_some_and(|handle| icon.icon_handle != Some(handle))
         || data
             .callback_message
             .is_some_and(|msg| icon.callback_message != Some(msg))
@@ -526,5 +537,30 @@ fn session_identity(data: &IconEventData) -> Option<String> {
         (Some(guid), _, _) => Some(guid.to_string()),
         (None, Some(handle), Some(uid)) => Some(format!("{handle:x}_{uid}")),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    #[test]
+    fn explicit_blank_icon_renders_as_a_transparent_png() {
+        let pixels = icon_pixels(0).unwrap();
+        let mut png = Cursor::new(Vec::new());
+        assert!(!is_glyph_image(&pixels));
+        pixels.write_to(&mut png, image::ImageFormat::Png).unwrap();
+        let decoded = image::load_from_memory(png.get_ref()).unwrap().into_rgba8();
+        assert_eq!(decoded.dimensions(), (1, 1));
+        assert_eq!(decoded.as_raw(), &[0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn icon_frames_have_distinct_cache_keys_when_pixels_change() {
+        let blank = icon_pixels(0).unwrap();
+        let visible = image::RgbaImage::from_pixel(1, 1, image::Rgba([0, 0, 0, 255]));
+        assert_eq!(image_to_hash(&blank), image_to_hash(&blank.clone()));
+        assert_ne!(image_to_hash(&blank), image_to_hash(&visible));
     }
 }

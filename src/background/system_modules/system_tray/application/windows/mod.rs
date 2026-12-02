@@ -127,10 +127,9 @@ pub(super) struct TrayState {
     /// Process that owned each icon's window when it was registered, used to
     /// detect a recycled window handle.
     owners: SyncHashMap<String, u32>,
-    /// Icon images already written to disk, by owner (see `image_owner_key`) and `HICON`.
-    /// Apps like Task Manager switch between a few hidden icons on every update, so
-    /// each `HICON` is converted and written only once.
-    images: SyncHashMap<String, HashMap<isize, SavedIconImage>>,
+    /// Icon images already written to disk, by owner (see `image_owner_key`) and image hash.
+    /// Apps that switch repeatedly between a few images reuse their existing files.
+    images: SyncHashMap<String, HashMap<String, SavedIconImage>>,
     on_event: OnceLock<EventCallback>,
 }
 

@@ -51,6 +51,22 @@
   .ft-image-mask {
     background-color: var(--slu-std-fg-color);
   }
+
+  button[data-attention] {
+    background-color: var(--slu-std-ui-hover-overlay);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    button[data-attention="Flashing"] {
+      animation: ft-button-attention 0.5s ease-in-out infinite alternate;
+    }
+  }
+}
+
+@keyframes ft-button-attention {
+  to {
+    background-color: var(--slu-std-ui-pressed-overlay);
+  }
 }
 
 .ft-bar-item-badge {

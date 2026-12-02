@@ -11,6 +11,7 @@
     style,
     content,
     tooltip,
+    attention,
     onClick,
     onDoubleClick,
     onAuxClick,
@@ -27,6 +28,7 @@
 
 <button
   data-skin="transparent"
+  data-attention={attention}
   data-tooltip={tooltip}
   data-tooltip-align-x="Center"
   data-tooltip-align-y={settingsState.popupAlignY}

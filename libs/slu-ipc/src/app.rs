@@ -168,8 +168,16 @@ impl AppIpc {
     pub fn send_sync(message: &AppMessage) -> Result<()> {
         let stream = connect(&Self::path())?;
         let data = message.to_bytes()?;
-        send_to_ipc_stream_blocking(&stream, &data)?;
-        Ok(())
+        let result = send_to_ipc_stream_blocking(&stream, &data);
+        #[cfg(windows)]
+        {
+            let crate::IpcStream::NamedPipe(pipe) = &stream;
+            // The hook runs inside Explorer, which can unload its DLL while a pipe's
+            // background flush worker is still running. A reply means the request was
+            // consumed, and on error we can discard any unread data.
+            pipe.inner().assume_flushed();
+        }
+        result.map(|_| ())
     }
 }
 

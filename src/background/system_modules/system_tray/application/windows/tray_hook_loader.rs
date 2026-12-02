@@ -1,4 +1,9 @@
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    sync::mpsc,
+    thread,
+    time::Duration,
+};
 
 use windows::{
     Win32::{
@@ -28,27 +33,56 @@ type GetMsgProcFn = unsafe extern "system" fn(i32, WPARAM, LPARAM) -> LRESULT;
 // Hook Loader Implementation
 // ============================================================================
 
-// SAFETY: HHOOK is a Windows handle that is safe to share between threads
-// even though it contains a raw pointer internally
-unsafe impl Send for TrayHookLoader {}
-unsafe impl Sync for TrayHookLoader {}
-
 pub struct TrayHookLoader {
-    // Drop order matches declaration order: hook is uninstalled before DLL is freed
-    _hook_handle: Option<Owned<HHOOK>>,
-    _dll_handle: Option<Owned<HMODULE>>,
+    // Dropping the loader disconnects the channel and lets the owner remove the hook.
+    _shutdown: mpsc::Sender<()>,
 }
 
 impl TrayHookLoader {
     /// Creates a new loader, loads the DLL and installs the hook
     /// Events will be sent automatically through AppIpc
     pub fn new() -> Result<Self> {
+        let (ready, initialized) = mpsc::channel();
+        let (shutdown, stop) = mpsc::channel();
+
+        // Windows removes the hook when its installing thread exits. Keep the hook
+        // on its own thread even when initialization comes from a short-lived task.
+        thread::Builder::new()
+            .name("System Tray Hook".into())
+            .spawn(move || match Self::install() {
+                Ok((dll, hook)) => {
+                    if ready.send(Ok(())).is_ok() {
+                        Util::refresh_tray_icons().log_error();
+                        Util::refresh_taskbar_buttons().log_error();
+                        let _ = stop.recv();
+                    }
+                    drop(hook);
+                    drop(dll);
+                    log::info!("Tray hook unloaded");
+                }
+                Err(err) => {
+                    let _ = ready.send(Err(err));
+                }
+            })?;
+
+        initialized
+            .recv_timeout(Duration::from_secs(5))
+            .map_err(|err| format!("Tray hook thread failed to initialize: {err}"))??;
+        Ok(Self {
+            _shutdown: shutdown,
+        })
+    }
+
+    fn install() -> Result<(Owned<HMODULE>, Owned<HHOOK>)> {
         let dll_path = Self::get_dll_path()?;
         let dll_handle = Self::load_dll(&dll_path)?;
         let call_msg_proc = Self::get_proc_address::<GetMsgProcFn>(*dll_handle, "CallWndProc")?;
 
         let shell_tray = WindowsApi::find_window(None, None, None, Some("Shell_TrayWnd"))?;
         let (_pid, thread_id) = WindowsApi::window_thread_process_id(shell_tray);
+        if thread_id == 0 {
+            return Err("Shell tray thread is no longer available".into());
+        }
         Self::log_taskband_info(shell_tray, thread_id);
 
         let hook_handle = unsafe {
@@ -56,20 +90,14 @@ impl TrayHookLoader {
                 WH_CALLWNDPROC,
                 Some(call_msg_proc),
                 Some((*dll_handle).into()),
-                thread_id, // 0 = global hook for all threads
+                thread_id,
             )
             .map_err(|e| format!("Failed to install hook: {:?}", e))?
         };
 
         log::info!("Tray hook DLL loaded and installed successfully");
 
-        Util::refresh_tray_icons().log_error();
-        Util::refresh_taskbar_buttons().log_error();
-
-        Ok(Self {
-            _hook_handle: Some(unsafe { Owned::new(hook_handle) }),
-            _dll_handle: Some(dll_handle),
-        })
+        Ok((dll_handle, unsafe { Owned::new(hook_handle) }))
     }
 
     /// Diagnostic: the hook is only installed on the `Shell_TrayWnd` thread, so `ITaskbarList3`
@@ -154,13 +182,5 @@ impl TrayHookLoader {
                 None => Err(format!("Failed to get proc address for: {}", name).into()),
             }
         }
-    }
-}
-
-impl Drop for TrayHookLoader {
-    fn drop(&mut self) {
-        // Owned<HHOOK> calls UnhookWindowsHookEx, Owned<HMODULE> calls FreeLibrary automatically.
-        // Fields drop in declaration order: hook_handle first, then _dll_handle.
-        log::info!("Tray hook unloaded");
     }
 }

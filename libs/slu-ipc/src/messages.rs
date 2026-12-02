@@ -208,7 +208,7 @@ pub struct TrayIconPatch {
     pub guid: Option<uuid::Uuid>,
     /// `NIF_TIP`, an empty string clears the tooltip.
     pub tooltip: Option<String>,
-    /// `NIF_ICON` with a non null `HICON`.
+    /// `NIF_ICON`, with zero for an explicitly blank icon.
     pub icon_handle: Option<isize>,
     /// `NIF_MESSAGE`
     pub callback_message: Option<u32>,

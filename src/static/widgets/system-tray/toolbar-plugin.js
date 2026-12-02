@@ -4,6 +4,16 @@ const GUIDS_TO_IGNORE = [
   "7820ae75-23e3-4229-82c1-e41cb67d5b9c", // battery icon
 ];
 
+const attentionByPath = new Map();
+for (const window of windows) {
+  const path = window.process.path?.toLowerCase();
+  if (path && window.attention === "Flashing") {
+    attentionByPath.set(path, "Flashing");
+  } else if (path && window.attention === "Highlighted" && !attentionByPath.has(path)) {
+    attentionByPath.set(path, "Highlighted");
+  }
+}
+
 const items = trayIcons
   .filter((icon) => icon.isVisible && icon.isPromoted && !GUIDS_TO_IGNORE.includes(icon.guid))
   .map((icon) => {
@@ -29,6 +39,7 @@ const items = trayIcons
 
     return Button({
       tooltip: icon.tooltip,
+      attention: attentionByPath.get(icon.executablePath.toLowerCase()),
       onClick,
       onDoubleClick,
       onAuxClick,

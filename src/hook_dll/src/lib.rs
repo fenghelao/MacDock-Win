@@ -131,7 +131,10 @@ impl NotifyIconData {
             window_handle,
             guid,
             tooltip: self.tooltip(),
-            icon_handle: self.icon_handle(),
+            icon_handle: self
+                .flags
+                .contains(NIF_ICON)
+                .then_some(self.icon_handle as isize),
             callback_message: self.callback_message(),
             version: None,
             is_visible: self.state_bit(NIS_HIDDEN).map(|hidden| !hidden),
@@ -345,4 +348,37 @@ pub extern "system" fn DllMain(
     // No special initialization needed
     // The hook will be installed by the main process
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn modify_distinguishes_blank_icon_from_omitted_icon() {
+        let mut data = NotifyIconData {
+            callback_size: 0,
+            window_handle: 0,
+            uid: 0,
+            flags: NIF_TIP,
+            callback_message: 0,
+            icon_handle: 0,
+            tooltip: [0; 128],
+            state: NOTIFY_ICON_STATE::default(),
+            state_mask: NOTIFY_ICON_STATE::default(),
+            size_info: [0; 256],
+            anonymous: NOTIFYICONDATAW_0 { uVersion: 0 },
+            info_title: [0; 64],
+            info_flags: NOTIFY_ICON_INFOTIP_FLAGS::default(),
+            guid_item: GUID::default(),
+            balloon_icon_handle: 0,
+        };
+
+        assert_eq!(data.modify_patch().icon_handle, None);
+        data.flags = NIF_ICON;
+        assert_eq!(data.modify_patch().icon_handle, Some(0));
+        assert_eq!(IconEventData::from(data).icon_handle, None);
+        data.icon_handle = 42;
+        assert_eq!(data.modify_patch().icon_handle, Some(42));
+    }
 }
