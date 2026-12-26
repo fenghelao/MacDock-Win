@@ -87,21 +87,22 @@ impl TrayState {
     }
 
     /// Reads the submitted icon image and reuses the file when its pixels are already cached.
-    fn icon_image(&self, owner_key: &str, icon_handle: isize) -> Option<SavedIconImage> {
-        let pixels = icon_pixels(icon_handle)?;
+    fn icon_image(&self, icon: &SysTrayIcon, icon_handle: isize) -> Option<SavedIconImage> {
+        let pixels = convert_hicon_to_rgba_image(&HICON(icon_handle as _)).ok()?;
+        let owner_key = image_owner_key(icon.window_handle, &icon.session_id);
         let hash = image_to_hash(&pixels);
         if let Some(image) = self
             .images
-            .get(owner_key, |images| images.get(&hash).cloned())
+            .get(&owner_key, |images| images.get(&hash).cloned())
             .flatten()
         {
             return Some(image);
         }
 
-        let image = save_icon_image(owner_key, &pixels, hash.clone())?;
+        let image = save_icon_image(&owner_key, &pixels, hash.clone())?;
         self.images.with_lock(|images| {
             images
-                .entry(owner_key.to_string())
+                .entry(owner_key)
                 .or_default()
                 .insert(hash, image.clone());
         });
@@ -234,18 +235,9 @@ impl TrayState {
             icon.tooltip = tooltip.clone();
         }
 
-        // NIF_ICON submits image content. A reused handle alone cannot identify its pixels.
-        if let Some(icon_handle) = icon_data.icon_handle
-            && let Some(image) = self.icon_image(
-                &image_owner_key(icon.window_handle, &icon.session_id),
-                icon_handle,
-            )
-        {
-            icon.icon_handle = Some(icon_handle);
-            icon.icon_image_hash = Some(image.hash);
-            icon.icon_path = Some(image.path);
-            icon.is_glyph = image.is_glyph;
-        }
+        apply_icon_frame(&mut icon, icon_data.icon_handle, |icon, handle| {
+            self.icon_image(icon, handle)
+        });
 
         if let Some(callback_message) = icon_data.callback_message {
             icon.callback_message = Some(callback_message);
@@ -274,11 +266,7 @@ impl TrayState {
         log::trace!("Tray icon added: {session_id} ({executable_path:?})");
 
         let window_handle = icon_data.window_handle.map(|h| Window::from(h).id());
-        let image = icon_data.icon_handle.and_then(|handle| {
-            self.icon_image(&image_owner_key(window_handle, &session_id), handle)
-        });
-
-        let icon = SysTrayIcon {
+        let mut icon = SysTrayIcon {
             session_id,
             // the user settings are applied by the manager
             key: None,
@@ -293,16 +281,20 @@ impl TrayState {
                 .filter(|tooltip| !tooltip.is_empty())
                 .or_else(|| app_name(icon_data.window_handle))
                 .unwrap_or_default(),
-            icon_handle: icon_data.icon_handle,
-            icon_image_hash: image.as_ref().map(|image| image.hash.clone()),
-            icon_path: image.as_ref().map(|image| image.path.clone()),
-            is_glyph: image.is_some_and(|image| image.is_glyph),
+            icon_handle: None,
+            icon_image_hash: None,
+            icon_path: None,
+            is_glyph: false,
             callback_message: icon_data.callback_message,
             version: icon_data.version,
             // an icon added without state is visible
             is_visible: icon_data.is_visible.unwrap_or(true),
             is_promoted: false,
         };
+
+        apply_icon_frame(&mut icon, icon_data.icon_handle, |icon, handle| {
+            self.icon_image(icon, handle)
+        });
 
         if let Some(window_handle) = icon.window_handle {
             self.track_owner(&icon.session_id, window_handle.handle);
@@ -465,12 +457,24 @@ fn image_owner_key(window: Option<WindowIdentity>, session_id: &str) -> String {
     }
 }
 
-fn icon_pixels(icon_handle: isize) -> Option<image::RgbaImage> {
+/// A blank frame signals attention without replacing the last usable image.
+fn apply_icon_frame(
+    icon: &mut SysTrayIcon,
+    icon_handle: Option<isize>,
+    load_image: impl FnOnce(&SysTrayIcon, isize) -> Option<SavedIconImage>,
+) {
+    let Some(icon_handle) = icon_handle else {
+        return;
+    };
     if icon_handle == 0 {
-        // A transparent image preserves the tray slot and bypasses the fallback icon.
-        return Some(image::RgbaImage::new(1, 1));
+        icon.icon_handle = Some(0);
+    } else if let Some(image) = load_image(icon, icon_handle) {
+        // A reused handle can carry different pixels.
+        icon.icon_handle = Some(icon_handle);
+        icon.icon_image_hash = Some(image.hash);
+        icon.icon_path = Some(image.path);
+        icon.is_glyph = image.is_glyph;
     }
-    convert_hicon_to_rgba_image(&HICON(icon_handle as _)).ok()
 }
 
 /// Saves the icon image as png in the temp dir, unless it is already there.
@@ -543,24 +547,78 @@ fn session_identity(data: &IconEventData) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Cursor;
 
     #[test]
-    fn explicit_blank_icon_renders_as_a_transparent_png() {
-        let pixels = icon_pixels(0).unwrap();
-        let mut png = Cursor::new(Vec::new());
-        assert!(!is_glyph_image(&pixels));
-        pixels.write_to(&mut png, image::ImageFormat::Png).unwrap();
-        let decoded = image::load_from_memory(png.get_ref()).unwrap().into_rgba8();
-        assert_eq!(decoded.dimensions(), (1, 1));
-        assert_eq!(decoded.as_raw(), &[0, 0, 0, 0]);
+    fn blank_and_failed_frames_keep_the_last_usable_image() {
+        let mut icon = icon_fixture();
+        apply_icon_frame(&mut icon, Some(1), |_, _| {
+            Some(SavedIconImage {
+                hash: "first".into(),
+                path: PathBuf::from("first.png"),
+                is_glyph: true,
+            })
+        });
+        let visible = icon.clone();
+
+        apply_icon_frame(&mut icon, Some(0), |_, _| {
+            panic!("a blank frame has no icon image")
+        });
+        let mut blank = visible.clone();
+        blank.icon_handle = Some(0);
+        assert_eq!(icon, blank);
+
+        apply_icon_frame(&mut icon, Some(2), |_, _| None);
+        assert_eq!(icon, blank);
+
+        apply_icon_frame(&mut icon, Some(1), |_, _| {
+            Some(SavedIconImage {
+                hash: "second".into(),
+                path: PathBuf::from("second.png"),
+                is_glyph: false,
+            })
+        });
+        assert_eq!(icon.icon_handle, Some(1));
+        assert_eq!(icon.icon_path, Some(PathBuf::from("second.png")));
+        assert_eq!(icon.icon_image_hash.as_deref(), Some("second"));
+        assert!(!icon.is_glyph);
+    }
+
+    #[test]
+    fn first_blank_frame_retains_the_executable_fallback() {
+        let mut icon = icon_fixture();
+        apply_icon_frame(&mut icon, Some(0), |_, _| {
+            panic!("a blank frame has no icon image")
+        });
+        let mut expected = icon_fixture();
+        expected.icon_handle = Some(0);
+        assert_eq!(icon, expected);
     }
 
     #[test]
     fn icon_frames_have_distinct_cache_keys_when_pixels_change() {
-        let blank = icon_pixels(0).unwrap();
-        let visible = image::RgbaImage::from_pixel(1, 1, image::Rgba([0, 0, 0, 255]));
-        assert_eq!(image_to_hash(&blank), image_to_hash(&blank.clone()));
-        assert_ne!(image_to_hash(&blank), image_to_hash(&visible));
+        let dark = image::RgbaImage::from_pixel(1, 1, image::Rgba([0, 0, 0, 255]));
+        let light = image::RgbaImage::from_pixel(1, 1, image::Rgba([255, 255, 255, 255]));
+        assert_eq!(image_to_hash(&dark), image_to_hash(&dark.clone()));
+        assert_ne!(image_to_hash(&dark), image_to_hash(&light));
+    }
+
+    fn icon_fixture() -> SysTrayIcon {
+        SysTrayIcon {
+            session_id: "tray-1".into(),
+            key: None,
+            executable_path: PathBuf::from(r"C:\Apps\Chat.exe"),
+            uid: Some(1),
+            window_handle: None,
+            guid: None,
+            tooltip: "Chat".into(),
+            icon_handle: None,
+            icon_path: None,
+            icon_image_hash: None,
+            is_glyph: false,
+            callback_message: Some(1024),
+            version: Some(4),
+            is_visible: true,
+            is_promoted: false,
+        }
     }
 }

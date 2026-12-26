@@ -1,11 +1,12 @@
 <script lang="ts">
   import { invoke, SeelenCommand } from "@seelen-ui/lib";
-  import { Alignment, FancyToolbarSide, type ToolbarItem, type WidgetId } from "@seelen-ui/lib/types";
+  import { Alignment, FancyToolbarSide, type SysTrayIcon, type ToolbarItem, type WidgetId } from "@seelen-ui/lib/types";
   import type { createSortable } from "@dnd-kit/svelte/sortable";
   import { t } from "../i18n/index.ts";
   import { evalActionSanboxed } from "./Evaluated/actionEvaluator.ts";
   import { getMenuForItem } from "../itemMenu.ts";
   import { settingsState } from "../state/settings.svelte.ts";
+  import { createTrayFlashing } from "../state/trayFlashing.svelte.ts";
   import { styleToString } from "../utils.ts";
   import { createRemoteDataResolver } from "../remoteData.svelte.ts";
   import { resolveScopes } from "libs/ui/svelte/utils/scopes.svelte.ts";
@@ -44,9 +45,14 @@
 
   const _scopeResult = $derived(resolveScopes(self.scopes, { userSourceName }));
   const fetching = $derived(_scopeResult.fetching);
+  const isSystemTray = $derived(self.id === "@seelen/tb-system-tray");
+  const trayFlashing = createTrayFlashing(() =>
+    isSystemTray ? _scopeResult.data.trayIcons as SysTrayIcon[] | undefined : undefined
+  );
   const scope = $derived.by(() => ({
     ..._scopeResult.data,
     ...fetchedData,
+    ...(isSystemTray ? { trayFlashing: trayFlashing() } : {}),
     self: { placement },
     position: settingsState.position, // @deprecated remove after v3
     toolbar: { position: settingsState.position },

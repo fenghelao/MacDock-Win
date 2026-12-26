@@ -69,6 +69,17 @@
   }
 }
 
+.ft-bar-item[data-plugin-id="@seelen/tb-system-tray"] .ft-bar-item-content button[data-attention] {
+  background-color: var(--slu-std-ui-selected-overlay);
+
+  @media (prefers-reduced-motion: no-preference) {
+    &[data-attention="Flashing"] {
+      animation-duration: 0.8s;
+      animation-iteration-count: 4;
+    }
+  }
+}
+
 .ft-bar-item-badge {
   @include fade;
   display: flex;

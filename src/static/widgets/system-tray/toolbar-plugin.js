@@ -5,6 +5,7 @@ const GUIDS_TO_IGNORE = [
 ];
 
 const attentionByPath = new Map();
+const flashingTrayIds = new Set(typeof trayFlashing === "undefined" ? [] : trayFlashing);
 for (const window of windows) {
   const path = window.process.path?.toLowerCase();
   if (path && window.attention === "Flashing") {
@@ -39,7 +40,9 @@ const items = trayIcons
 
     return Button({
       tooltip: icon.tooltip,
-      attention: attentionByPath.get(icon.executablePath.toLowerCase()),
+      attention: flashingTrayIds.has(icon.sessionId)
+        ? "Flashing"
+        : attentionByPath.get(icon.executablePath.toLowerCase()),
       onClick,
       onDoubleClick,
       onAuxClick,
