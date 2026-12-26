@@ -87,8 +87,11 @@ impl TrayState {
     }
 
     /// Reads the submitted icon image and reuses the file when its pixels are already cached.
-    fn icon_image(&self, icon: &SysTrayIcon, icon_handle: isize) -> Option<SavedIconImage> {
+    fn icon_image(&self, icon: &SysTrayIcon, icon_handle: isize) -> Option<IconFrame> {
         let pixels = convert_hicon_to_rgba_image(&HICON(icon_handle as _)).ok()?;
+        if is_blank_image(&pixels) {
+            return Some(IconFrame::Blank);
+        }
         let owner_key = image_owner_key(icon.window_handle, &icon.session_id);
         let hash = image_to_hash(&pixels);
         if let Some(image) = self
@@ -96,7 +99,7 @@ impl TrayState {
             .get(&owner_key, |images| images.get(&hash).cloned())
             .flatten()
         {
-            return Some(image);
+            return Some(IconFrame::Usable(image));
         }
 
         let image = save_icon_image(&owner_key, &pixels, hash.clone())?;
@@ -106,7 +109,7 @@ impl TrayState {
                 .or_default()
                 .insert(hash, image.clone());
         });
-        Some(image)
+        Some(IconFrame::Usable(image))
     }
 
     /// Drops (and deletes from disk) the cached images of owners that no longer have icons.
@@ -457,24 +460,44 @@ fn image_owner_key(window: Option<WindowIdentity>, session_id: &str) -> String {
     }
 }
 
+/// Decoded result for a submitted `HICON` frame.
+enum IconFrame {
+    Usable(SavedIconImage),
+    /// Fully transparent image used by chat apps to blink their tray icon.
+    Blank,
+}
+
 /// A blank frame signals attention without replacing the last usable image.
 fn apply_icon_frame(
     icon: &mut SysTrayIcon,
     icon_handle: Option<isize>,
-    load_image: impl FnOnce(&SysTrayIcon, isize) -> Option<SavedIconImage>,
+    load_image: impl FnOnce(&SysTrayIcon, isize) -> Option<IconFrame>,
 ) {
     let Some(icon_handle) = icon_handle else {
         return;
     };
     if icon_handle == 0 {
         icon.icon_handle = Some(0);
-    } else if let Some(image) = load_image(icon, icon_handle) {
-        // A reused handle can carry different pixels.
-        icon.icon_handle = Some(icon_handle);
-        icon.icon_image_hash = Some(image.hash);
-        icon.icon_path = Some(image.path);
-        icon.is_glyph = image.is_glyph;
+        return;
     }
+    match load_image(icon, icon_handle) {
+        Some(IconFrame::Blank) => {
+            icon.icon_handle = Some(0);
+        }
+        Some(IconFrame::Usable(image)) => {
+            // A reused handle can carry different pixels.
+            icon.icon_handle = Some(icon_handle);
+            icon.icon_image_hash = Some(image.hash);
+            icon.icon_path = Some(image.path);
+            icon.is_glyph = image.is_glyph;
+        }
+        None => {}
+    }
+}
+
+/// Returns `true` when every pixel in the decoded icon is completely transparent.
+fn is_blank_image(icon_image: &image::RgbaImage) -> bool {
+    icon_image.pixels().all(|p| p[3] == 0)
 }
 
 /// Saves the icon image as png in the temp dir, unless it is already there.
@@ -552,11 +575,11 @@ mod tests {
     fn blank_and_failed_frames_keep_the_last_usable_image() {
         let mut icon = icon_fixture();
         apply_icon_frame(&mut icon, Some(1), |_, _| {
-            Some(SavedIconImage {
+            Some(IconFrame::Usable(SavedIconImage {
                 hash: "first".into(),
                 path: PathBuf::from("first.png"),
                 is_glyph: true,
-            })
+            }))
         });
         let visible = icon.clone();
 
@@ -571,16 +594,40 @@ mod tests {
         assert_eq!(icon, blank);
 
         apply_icon_frame(&mut icon, Some(1), |_, _| {
-            Some(SavedIconImage {
+            Some(IconFrame::Usable(SavedIconImage {
                 hash: "second".into(),
                 path: PathBuf::from("second.png"),
                 is_glyph: false,
-            })
+            }))
         });
         assert_eq!(icon.icon_handle, Some(1));
         assert_eq!(icon.icon_path, Some(PathBuf::from("second.png")));
         assert_eq!(icon.icon_image_hash.as_deref(), Some("second"));
         assert!(!icon.is_glyph);
+    }
+
+    #[test]
+    fn transparent_icon_frames_act_as_blank_attention_frames() {
+        let transparent = image::RgbaImage::from_pixel(2, 2, image::Rgba([0, 0, 0, 0]));
+        let opaque = image::RgbaImage::from_pixel(2, 2, image::Rgba([0, 200, 0, 255]));
+        assert!(is_blank_image(&transparent));
+        assert!(!is_blank_image(&opaque));
+
+        let mut icon = icon_fixture();
+        apply_icon_frame(&mut icon, Some(1), |_, _| {
+            Some(IconFrame::Usable(SavedIconImage {
+                hash: "visible".into(),
+                path: PathBuf::from("visible.png"),
+                is_glyph: false,
+            }))
+        });
+        let expected_path = icon.icon_path.clone();
+        let expected_hash = icon.icon_image_hash.clone();
+
+        apply_icon_frame(&mut icon, Some(7), |_, _| Some(IconFrame::Blank));
+        assert_eq!(icon.icon_handle, Some(0));
+        assert_eq!(icon.icon_path, expected_path);
+        assert_eq!(icon.icon_image_hash, expected_hash);
     }
 
     #[test]

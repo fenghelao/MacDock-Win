@@ -16,7 +16,12 @@ for (const window of windows) {
 }
 
 const items = trayIcons
-  .filter((icon) => icon.isVisible && icon.isPromoted && !GUIDS_TO_IGNORE.includes(icon.guid))
+  .filter(
+    (icon) =>
+      icon.isVisible &&
+      (icon.isPromoted || flashingTrayIds.has(icon.sessionId)) &&
+      !GUIDS_TO_IGNORE.includes(icon.guid),
+  )
   .map((icon) => {
     const onClick = `invoke(SeelenCommand.SendSystemTrayIconAction, {
         id: "${icon.sessionId}",

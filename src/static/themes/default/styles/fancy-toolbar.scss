@@ -69,13 +69,25 @@
   }
 }
 
+@keyframes ft-tray-icon-blink {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0.18;
+  }
+}
+
 .ft-bar-item[data-plugin-id="@seelen/tb-system-tray"] .ft-bar-item-content button[data-attention] {
   background-color: var(--slu-std-ui-selected-overlay);
 
-  @media (prefers-reduced-motion: no-preference) {
-    &[data-attention="Flashing"] {
-      animation-duration: 0.8s;
-      animation-iteration-count: 4;
+  &[data-attention="Flashing"] {
+    animation: ft-button-attention 0.55s ease-in-out infinite alternate;
+
+    img,
+    .ft-image-mask {
+      animation: ft-tray-icon-blink 0.55s ease-in-out infinite alternate;
     }
   }
 }
