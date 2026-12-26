@@ -1,18 +1,10 @@
 use std::{
     error::Error,
-    io::{self, BufRead, BufReader, Write},
-    path::Path,
-    process::{Child, ChildStdin, Command, Stdio},
-    sync::mpsc::{self, Receiver},
     thread,
     time::{Duration, Instant},
 };
 
 use seelen_core::system_state::{FanCurve, FanCurvePoint};
-use serde::{Deserialize, Serialize};
-
-#[cfg(windows)]
-use {std::os::windows::process::CommandExt, windows::Win32::System::Threading::CREATE_NO_WINDOW};
 
 const MIN_DUTY: u8 = 55;
 const MAX_DUTY: u8 = 100;
@@ -20,115 +12,14 @@ const PWM_TOLERANCE: f32 = 2.0;
 const SAMPLE_INTERVAL: Duration = Duration::from_secs(2);
 const DECREASE_DELAY: Duration = Duration::from_secs(30);
 const SPIN_UP_DELAY: Duration = Duration::from_secs(10);
-const RESPONSE_TIMEOUT: Duration = Duration::from_secs(8);
 
 pub type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
-struct Worker {
-    child: Child,
-    stdin: ChildStdin,
-    responses: Receiver<io::Result<String>>,
-    errors: Receiver<String>,
-}
-
-impl Worker {
-    fn start(helper: &Path, channel: &CaseFanChannel<'_>) -> Result<Self> {
-        let mut command = Command::new(helper);
-        // Keep console control events on the coordinator side. The worker restores on stdin EOF.
-        #[cfg(windows)]
-        command.creation_flags(CREATE_NO_WINDOW.0);
-        command.args([
-            "--control",
-            channel.control_id,
-            channel.fan_id,
-            channel.temperature_id,
-        ]);
-        if let Some(name) = channel.required_temperature_name {
-            command.arg(name);
-        }
-        let mut child = command
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()?;
-        let stdin = child.stdin.take().expect("worker stdin is piped");
-        let stdout = child.stdout.take().expect("worker stdout is piped");
-        let stderr = child.stderr.take().expect("worker stderr is piped");
-        let (sender, responses) = mpsc::sync_channel(1);
-        thread::spawn(move || {
-            for line in BufReader::new(stdout).lines() {
-                if sender.send(line).is_err() {
-                    break;
-                }
-            }
-        });
-        let (sender, errors) = mpsc::sync_channel(1);
-        thread::spawn(move || {
-            for line in BufReader::new(stderr)
-                .lines()
-                .map_while(std::result::Result::ok)
-            {
-                if !line.trim().is_empty() {
-                    let _ = sender.try_send(line);
-                }
-            }
-        });
-        Ok(Self {
-            child,
-            stdin,
-            responses,
-            errors,
-        })
-    }
-
-    fn request(&mut self, command: &str) -> Result<Sample> {
-        writeln!(self.stdin, "{command}")?;
-        self.stdin.flush()?;
-        let line = match self.responses.recv_timeout(RESPONSE_TIMEOUT) {
-            Ok(line) => line?,
-            Err(error) => {
-                let reason = self
-                    .errors
-                    .recv_timeout(Duration::from_millis(200))
-                    .unwrap_or_else(|_| error.to_string());
-                return Err(reason.into());
-            }
-        };
-        Ok(serde_json::from_str(&line)?)
-    }
-
-    fn finish(mut self, graceful: bool) -> Result<()> {
-        let restored = if graceful {
-            self.request("restore").map(|_| ())
-        } else {
-            Ok(())
-        };
-        // EOF prompts the worker to restore even when its last command failed.
-        drop(self.stdin);
-        let deadline = Instant::now() + RESPONSE_TIMEOUT;
-        loop {
-            if let Some(status) = self.child.try_wait()? {
-                return if status.success() {
-                    restored
-                } else {
-                    Err(format!("Fan worker exited with {status}").into())
-                };
-            }
-            if Instant::now() >= deadline {
-                // Leave the worker alive so a pending hardware call can return to its cleanup.
-                return Err("Fan worker did not exit after EOF. Automatic control restoration is unconfirmed".into());
-            }
-            thread::sleep(Duration::from_millis(100));
-        }
-    }
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Sample {
-    temperature_c: Option<f32>,
-    rpm: Option<f32>,
-    duty_percent: Option<f32>,
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Sample {
+    pub temperature_c: Option<f32>,
+    pub rpm: Option<f32>,
+    pub duty_percent: Option<f32>,
 }
 
 impl Sample {
@@ -145,6 +36,12 @@ impl Sample {
     fn rpm_available(&self) -> bool {
         self.rpm.is_some_and(|rpm| rpm.is_finite() && rpm > 0.0)
     }
+}
+
+pub trait FanHardware {
+    fn sample(&mut self) -> Result<Sample>;
+    fn set_duty(&mut self, duty: u8) -> Result<Sample>;
+    fn restore(&mut self) -> Result<()>;
 }
 
 struct DutyPolicy {
@@ -164,15 +61,6 @@ impl DutyPolicy {
     }
 }
 
-pub struct CaseFanChannel<'a> {
-    pub control_id: &'a str,
-    pub fan_id: &'a str,
-    pub temperature_id: &'a str,
-    pub required_temperature_name: Option<&'a str>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct Status {
     pub temperature_c: Option<f32>,
     pub rpm: Option<f32>,
@@ -182,7 +70,7 @@ pub struct Status {
 }
 
 fn run(
-    worker: &mut Worker,
+    hardware: &mut impl FanHardware,
     mut should_stop: impl FnMut() -> Result<bool>,
     mut on_status: impl FnMut(Status) -> Result<()>,
 ) -> Result<()> {
@@ -209,7 +97,7 @@ fn run(
     };
     while !should_stop()? {
         let cycle_started = Instant::now();
-        let sample = worker.request("sample")?;
+        let sample = hardware.sample()?;
         let temperature_c = sample
             .temperature_c
             .filter(|temp| temp.is_finite() && *temp > 0.0);
@@ -240,11 +128,11 @@ fn run(
             break;
         }
         if applied != Some(target) || !measured.verifies_duty(target) {
-            measured = worker.request(&format!("set {target}"))?;
+            measured = hardware.set_duty(target)?;
             if !measured.verifies_duty(target) && target != MAX_DUTY {
                 target = policy.target(MAX_DUTY, Instant::now());
                 failsafe = Some("PWM rejected, requested full duty");
-                measured = worker.request("set 100")?;
+                measured = hardware.set_duty(MAX_DUTY)?;
             }
             if !measured.verifies_duty(target) {
                 return Err(format!(
@@ -272,17 +160,12 @@ fn run(
 }
 
 pub fn control(
-    helper: &Path,
-    channel: &CaseFanChannel<'_>,
-    mut should_stop: impl FnMut() -> Result<bool>,
+    mut hardware: impl FanHardware,
+    should_stop: impl FnMut() -> Result<bool>,
     on_status: impl FnMut(Status) -> Result<()>,
 ) -> Result<()> {
-    if should_stop()? {
-        return Ok(());
-    }
-    let mut worker = Worker::start(helper, channel)?;
-    let result = run(&mut worker, should_stop, on_status);
-    let cleanup = worker.finish(result.is_ok());
+    let result = run(&mut hardware, should_stop, on_status);
+    let cleanup = hardware.restore();
     match (result, cleanup) {
         (error, Ok(())) | (Ok(()), error) => error,
         (Err(error), Err(cleanup_error)) => {
@@ -293,7 +176,39 @@ pub fn control(
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
     use super::*;
+
+    struct MockHardware {
+        restored: Rc<Cell<u32>>,
+        fail_sample: bool,
+        applied: u8,
+    }
+
+    impl FanHardware for MockHardware {
+        fn sample(&mut self) -> Result<Sample> {
+            if self.fail_sample {
+                return Err("sensor read failed".into());
+            }
+            Ok(Sample {
+                temperature_c: Some(55.0),
+                rpm: Some(1500.0),
+                duty_percent: Some(f32::from(self.applied)),
+            })
+        }
+
+        fn set_duty(&mut self, duty: u8) -> Result<Sample> {
+            self.applied = duty;
+            self.sample()
+        }
+
+        fn restore(&mut self) -> Result<()> {
+            self.restored.set(self.restored.get() + 1);
+            Ok(())
+        }
+    }
 
     #[test]
     fn decreases_only_after_thirty_continuous_seconds_below_target() {
@@ -313,8 +228,11 @@ mod tests {
 
     #[test]
     fn detects_absent_rpm_and_invalid_pwm() {
-        let mut sample: Sample =
-            serde_json::from_str(r#"{"temperatureC":60.0,"rpm":null,"dutyPercent":56.0}"#).unwrap();
+        let mut sample = Sample {
+            temperature_c: Some(60.0),
+            rpm: None,
+            duty_percent: Some(56.0),
+        };
         assert!(sample.verifies_duty(55));
         assert!(!sample.verifies_duty(75));
         assert!(!sample.rpm_available());
@@ -322,5 +240,35 @@ mod tests {
         sample.rpm = Some(900.0);
         assert!(!sample.verifies_duty(100));
         assert!(sample.rpm_available());
+    }
+
+    #[test]
+    fn restores_firmware_control_on_stop_and_error() {
+        let restored = Rc::new(Cell::new(0));
+        let hw = MockHardware {
+            restored: Rc::clone(&restored),
+            fail_sample: false,
+            applied: 60,
+        };
+        let mut checks = 0;
+        let result = control(
+            hw,
+            || {
+                checks += 1;
+                Ok(checks >= 2)
+            },
+            |_| Ok(()),
+        );
+        assert!(result.is_ok());
+        assert_eq!(restored.get(), 1);
+
+        let hw_err = MockHardware {
+            restored: Rc::clone(&restored),
+            fail_sample: true,
+            applied: 60,
+        };
+        let err = control(hw_err, || Ok(false), |_| Ok(()));
+        assert!(err.is_err());
+        assert_eq!(restored.get(), 2);
     }
 }

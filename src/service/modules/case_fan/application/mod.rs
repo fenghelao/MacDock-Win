@@ -1,4 +1,6 @@
 #[cfg(windows)]
+mod pawnio;
+#[cfg(windows)]
 mod windows;
 
 use std::{
@@ -159,8 +161,11 @@ fn run_worker(platform: &Platform, shared: &SharedState) {
                 let mut state = shared.data.lock();
                 if !state.status.running {
                     log::info!(
-                        "Case fan automatic control started: temperature={:?} °C, speed={:?} RPM, duty={:?}%",
-                        sample.temperature_c, sample.rpm, sample.measured_duty_percent,
+                        "Case fan automatic control started: temperature={:?} °C, speed={:?} RPM, duty={:?}% (target {}%)",
+                        sample.temperature_c,
+                        sample.rpm,
+                        sample.measured_duty_percent,
+                        sample.target_duty_percent,
                     );
                 }
                 if sample.failsafe != failsafe {

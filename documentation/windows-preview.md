@@ -16,9 +16,8 @@ service remembers the switch across restarts and returns control to the motherbo
 
 ## Build the installer
 
-Use the Windows x64 MSVC Rust toolchain and the .NET 8 SDK, and install the repository dependencies with `npm ci`. Stage
-an authorized x64 ListRun build and its license. The staging script stores the files in a Git-ignored resource
-directory.
+Use the Windows x64 MSVC Rust toolchain and install the repository dependencies with `npm ci`. Stage an authorized x64
+ListRun build and its license. The staging script stores the files in a Git-ignored resource directory.
 
 ```powershell
 npx tsx scripts/prepare-listrun.ts 'C:\path\to\listrun.exe' 'C:\path\to\LICENSE'

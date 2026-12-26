@@ -15,41 +15,6 @@ function Invoke-BuildStep {
     }
 }
 
-function Copy-HardwareMonitorNotices {
-    param([string]$ProjectPath, [string]$ResourcePath)
-
-    $projectDirectory = Split-Path $ProjectPath -Parent
-    $assetsPath = Join-Path $projectDirectory 'obj\project.assets.json'
-    $assets = Get-Content -LiteralPath $assetsPath -Raw | ConvertFrom-Json
-    $runtimePack = $assets.project.frameworks.PSObject.Properties.Value.downloadDependencies |
-        Where-Object { $_.name -eq 'Microsoft.NETCore.App.Runtime.win-x64' } |
-        Select-Object -First 1
-    $runtimeVersion = $runtimePack.version.TrimStart('[').Split(',')[0]
-    $packagePaths = @("microsoft.netcore.app.runtime.win-x64/$runtimeVersion")
-    $packagePaths += $assets.libraries.PSObject.Properties.Name |
-        Where-Object { $_ -match '^(HidSharp|System\.(CodeDom|IO\.Ports|Management|Threading\.AccessControl))/' } |
-        ForEach-Object { $_.ToLowerInvariant() }
-
-    $notices = Join-Path $ResourcePath 'licenses'
-    New-Item -ItemType Directory -Path $notices -Force | Out-Null
-    Copy-Item -LiteralPath (Join-Path $projectDirectory 'THIRD-PARTY-NOTICES.txt') -Destination $notices
-    foreach ($packagePath in $packagePaths) {
-        $packageDirectory = $assets.packageFolders.PSObject.Properties.Name |
-            ForEach-Object { Join-Path $_ $packagePath } |
-            Where-Object { Test-Path -LiteralPath $_ -PathType Container } |
-            Select-Object -First 1
-        if (-not $packageDirectory) {
-            throw "NuGet package $packagePath is missing."
-        }
-        Get-ChildItem -LiteralPath $packageDirectory -File |
-            Where-Object { $_.Name -in 'LICENSE.TXT', 'THIRD-PARTY-NOTICES.TXT' } |
-            ForEach-Object {
-                $fileName = ($packagePath -replace '/', '-') + '-' + $_.Name.ToLowerInvariant()
-                Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $notices $fileName)
-            }
-    }
-}
-
 Push-Location $repo
 try {
     $buildHost = rustc -vV | Select-String -SimpleMatch 'host: x86_64-pc-windows-msvc'
@@ -73,13 +38,6 @@ try {
     $env:TAURI_CONFIG = Get-Content -LiteralPath $previewConfig -Raw
     $env:CARGO_TARGET_DIR = Join-Path $repo 'target'
     $env:CARGO_BUILD_TARGET = $null
-    $helperProject = Join-Path $repo 'src\hardware-monitor\MacDock.HardwareMonitor.csproj'
-    $helperResources = Join-Path $repo 'src\static\hardware-monitor'
-    Invoke-BuildStep 'dotnet' @(
-        'publish', $helperProject, '--configuration', 'Release', '--runtime', 'win-x64',
-        '--self-contained', 'true', '--output', $helperResources, '-p:DebugType=None'
-    )
-    Copy-HardwareMonitorNotices -ProjectPath $helperProject -ResourcePath $helperResources
     Invoke-BuildStep 'npm.cmd' @('run', 'build:ui', '--', '--production')
     Invoke-BuildStep 'cargo' @('build', '--locked', '-p', 'seelen-ui', '-p', 'sluhk', '--features', 'seelen-ui/desktop-preview')
     Invoke-BuildStep 'npx.cmd' @(

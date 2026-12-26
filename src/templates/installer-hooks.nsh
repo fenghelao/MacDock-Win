@@ -23,9 +23,6 @@
   ${Do}
     !insertmacro MACDOCK_CHECK_BINARY_LOCK "$INSTDIR\slu-service.exe"
     ${If} $0 = 0
-      !insertmacro MACDOCK_CHECK_BINARY_LOCK "$INSTDIR\static\hardware-monitor\MacDock.HardwareMonitor.exe"
-    ${EndIf}
-    ${If} $0 = 0
       ${ExitDo}
     ${EndIf}
     Sleep 250
@@ -40,13 +37,8 @@
 !macroend
 
 !macro NSIS_HOOK_PREINSTALL
-  ${If} ${FileExists} "$INSTDIR\static\hardware-monitor\MacDock.HardwareMonitor.exe"
+  ${If} ${FileExists} "$INSTDIR\slu-service.exe"
     !insertmacro MACDOCK_STOP_FAN_SERVICE
-  ${Else}
-    StrCpy $1 "taskkill.exe /F /T /IM slu-service.exe"
-    DetailPrint 'Exec: $1'
-    nsExec::Exec $1
-    Pop $0
   ${EndIf}
 
   StrCpy $1 "taskkill.exe /F /T /IM seelen-ui.exe"
@@ -82,12 +74,8 @@
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
-  ${If} ${FileExists} "$INSTDIR\static\hardware-monitor\MacDock.HardwareMonitor.exe"
+  ${If} ${FileExists} "$INSTDIR\slu-service.exe"
     !insertmacro MACDOCK_STOP_FAN_SERVICE
-  ${Else}
-    DetailPrint 'Exec: slu-service.exe stop'
-    nsExec::Exec '"$INSTDIR\slu-service.exe" stop'
-    Pop $0
   ${EndIf}
   ; Remove the service
   DetailPrint 'Exec: slu-service.exe uninstall'

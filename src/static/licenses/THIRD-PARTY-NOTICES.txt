@@ -1,0 +1,18 @@
+MacDock-Win built-in hardware monitor third-party notices
+
+MacDock-Win embeds the signed PawnIO bytecode modules `IntelMSR.bin` and
+`LpcIO.bin` (located under `src/pawnio/`) to read Intel CPU Package temperature
+and control Nuvoton NCT6687D fan channels directly via the PawnIO kernel driver
+without shipping a .NET runtime or external helper executable.
+
+These modules originate from the following open-source projects distributed
+under the Mozilla Public License 2.0 (MPL-2.0):
+
+LibreHardwareMonitor 0.9.6
+https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/tree/3d331e3370efb858411f19511373eff65a218701
+
+PawnIO.Modules
+https://github.com/namazso/PawnIO.Modules
+
+Mozilla Public License 2.0
+https://www.mozilla.org/MPL/2.0/

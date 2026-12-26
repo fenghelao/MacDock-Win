@@ -1,4 +1,4 @@
-use std::{env, io, path::PathBuf};
+use std::io;
 
 use winreg::{
     RegKey,
@@ -6,32 +6,23 @@ use winreg::{
 };
 
 use crate::{
-    case_fan_control::{CaseFanChannel, Status, control},
+    case_fan_control::{Status, control},
     error::Result,
 };
 
-use super::super::domain::CaseFanSystem;
+use super::{super::domain::CaseFanSystem, pawnio};
 
 const BIOS_KEY: &str = r"HARDWARE\DESCRIPTION\System\BIOS";
 const SUPPORTED_BOARD_MANUFACTURER: &str = "Micro-Star International Co., Ltd.";
 const SUPPORTED_BOARD_PRODUCT: &str = "MPG Z690 EDGE TI WIFI (MS-7D31)";
 const SETTINGS_KEY: &str = r"Software\MacDock-Win\CaseFan";
 const ENABLED_VALUE: &str = "Enabled";
-const HELPER: &str = "static/hardware-monitor/MacDock.HardwareMonitor.exe";
-const CASE_FAN: CaseFanChannel<'static> = CaseFanChannel {
-    control_id: "/lpc/nct6687d/0/control/1",
-    fan_id: "/lpc/nct6687d/0/fan/1",
-    temperature_id: "/intelcpu/0/temperature/18",
-    required_temperature_name: Some("CPU Package"),
-};
 
-pub struct WindowsCaseFan {
-    helper: Option<PathBuf>,
-}
+pub struct WindowsCaseFan;
 
 impl CaseFanSystem for WindowsCaseFan {
     fn create() -> Self {
-        Self { helper: None }
+        Self
     }
 
     fn init(&mut self) -> Result<bool> {
@@ -46,15 +37,9 @@ impl CaseFanSystem for WindowsCaseFan {
             return Ok(false);
         }
 
-        let exe = env::current_exe()?;
-        let helper = exe
-            .parent()
-            .ok_or("Could not locate the service directory")?
-            .join(HELPER);
-        if !helper.is_file() {
-            return Err("The bundled hardware monitor is missing".into());
+        if !pawnio::is_available() {
+            return Err("PawnIO driver is not installed or accessible".into());
         }
-        self.helper = Some(helper);
         Ok(true)
     }
 
@@ -80,13 +65,12 @@ impl CaseFanSystem for WindowsCaseFan {
         mut should_stop: impl FnMut() -> bool,
         mut on_status: impl FnMut(Status),
     ) -> std::result::Result<(), String> {
-        let helper = self
-            .helper
-            .as_deref()
-            .ok_or("The bundled hardware monitor is unavailable")?;
+        if should_stop() {
+            return Ok(());
+        }
+        let controller = pawnio::Nct6687dController::open().map_err(|error| error.to_string())?;
         control(
-            helper,
-            &CASE_FAN,
+            controller,
             || Ok(should_stop()),
             |status| {
                 on_status(status);
