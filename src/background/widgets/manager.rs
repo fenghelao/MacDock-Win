@@ -14,7 +14,7 @@ use crate::{
     resources::RESOURCES,
     state::FULL_STATE,
     system_modules::{
-        monitors::MonitorManager,
+        monitors::{MonitorManager, MonitorManagerEvent},
         power::{PowerEvent, PowerManager},
     },
     utils::lock_free::SyncHashMap,
@@ -31,8 +31,12 @@ pub struct WidgetManager {
 
 impl WidgetManager {
     fn create() -> Self {
-        let sub_id = MonitorManager::subscribe(|_event| {
-            WIDGET_MANAGER.reconcile().log_error();
+        let sub_id = MonitorManager::subscribe(|event| {
+            if event == MonitorManagerEvent::ViewsChanged {
+                // A widget can be slow to create while Windows switches displays.
+                // Keep deployment lock waits off the display event dispatcher.
+                std::thread::spawn(|| WIDGET_MANAGER.reconcile().log_error());
+            }
         });
         MonitorManager::set_event_handler_priority(&sub_id, 1);
 

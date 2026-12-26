@@ -171,6 +171,7 @@ impl BgWindowProc {
 
         let previous = session::set_interactive(is_interactive);
         if !previous && is_interactive {
+            crate::system_modules::monitors::MonitorManager::request_refresh_after_resume();
             // reload all pods webviews on session resume
             std::thread::spawn(move || {
                 WIDGET_MANAGER.deployments.for_each(|(_, deployment)| {

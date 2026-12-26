@@ -1,3 +1,4 @@
+use slu_utils::windows::WindowEnumerator;
 use windows::Win32::{
     Foundation::HWND,
     UI::WindowsAndMessaging::{
@@ -11,6 +12,17 @@ use crate::{
 };
 
 static TASKBAR_CLASS: [&str; 2] = ["Shell_TrayWnd", "Shell_SecondaryTrayWnd"];
+
+pub fn has_visible_native_taskbar() -> bool {
+    let mut visible = false;
+    let _ = WindowEnumerator::new().for_each(|hwnd| {
+        if !visible {
+            let window = Window::from(hwnd);
+            visible = window.is_visible() && TASKBAR_CLASS.contains(&window.class().as_str());
+        }
+    });
+    visible
+}
 
 impl SeelenWeg {
     // move this to independent function as this should work independently if dock is enabled or not

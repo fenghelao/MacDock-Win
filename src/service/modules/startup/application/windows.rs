@@ -87,6 +87,7 @@ impl StartupSystem for WindowsStartup {
             settings.SetAllowDemandStart(VARIANT_TRUE)?;
             settings.SetDisallowStartIfOnBatteries(VARIANT_FALSE)?;
             settings.SetStopIfGoingOnBatteries(VARIANT_FALSE)?;
+            settings.SetExecutionTimeLimit(&"PT0S".into())?;
 
             if let Some(previous) = previous_task {
                 // An empty trigger collection preserves the user's disabled autostart setting.

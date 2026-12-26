@@ -1,7 +1,13 @@
 #[cfg(windows)]
 mod windows;
 
-use std::{sync::LazyLock, time::Duration};
+use std::{
+    sync::{
+        LazyLock,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 
 use seelen_core::system_state::{MonitorId, PhysicalMonitor};
 use slu_utils::{Debounce, debounce};
@@ -21,6 +27,7 @@ type Platform = windows::WindowsMonitors;
 
 /// Bursts of display notifications are coalesced by this delay before diffing the state.
 const REFRESH_DEBOUNCE: Duration = Duration::from_millis(400);
+static RECONCILE_AFTER_RESUME: AtomicBool = AtomicBool::new(false);
 
 pub struct MonitorManager {
     platform: Platform,
@@ -75,8 +82,13 @@ impl MonitorManager {
         self.monitors.replace(monitors);
     }
 
-    /// Coalesces bursts of display notifications (several of them can fire for a single
-    /// physical connect/disconnect) and only notifies real changes.
+    /// Session recovery must reconcile widgets even if the monitor cache is already up to date.
+    pub(crate) fn request_refresh_after_resume() {
+        RECONCILE_AFTER_RESUME.store(true, Ordering::Release);
+        Self::request_refresh();
+    }
+
+    /// Coalesces bursts of display notifications before publishing the current layout.
     pub(crate) fn request_refresh() {
         static DEBOUNCER: LazyLock<Debounce<()>> = LazyLock::new(|| {
             debounce(
@@ -84,12 +96,22 @@ impl MonitorManager {
                     if !session::is_interactive() {
                         return;
                     }
+                    let reconcile_after_resume =
+                        RECONCILE_AFTER_RESUME.swap(false, Ordering::AcqRel);
                     match MonitorManager::instance().refresh() {
-                        Ok(true) => MonitorManager::send(MonitorManagerEvent::ViewsChanged),
-                        Ok(false) => {
-                            log::trace!("Display state refresh requested but nothing changed")
+                        Ok(changed) => {
+                            if changed || reconcile_after_resume {
+                                MonitorManager::send(MonitorManagerEvent::ViewsChanged);
+                            } else {
+                                log::trace!("Display state refresh requested but nothing changed");
+                            }
                         }
-                        Err(e) => log::warn!("Failed to check for display changes: {e}"),
+                        Err(e) => {
+                            if reconcile_after_resume {
+                                RECONCILE_AFTER_RESUME.store(true, Ordering::Release);
+                            }
+                            log::warn!("Failed to check for display changes: {e}");
+                        }
                     }
                 },
                 REFRESH_DEBOUNCE,

@@ -25,9 +25,9 @@ const STARTUP_TIMEOUT: Duration = Duration::from_secs(2);
 /// Tauri's async runtime can take several seconds to fully re-initialize.
 const RESUME_GRACE: Duration = Duration::from_secs(10);
 
-/// Max consecutive failures before giving up and stopping the service.
-/// In debug builds we stop immediately after the first failure.
-const MAX_CRASHES: u32 = if cfg!(debug_assertions) { 0 } else { 5 };
+/// Local development stops on the first failed probe. Desktop preview and installed builds recover.
+const RECOVERY_ENABLED: bool = cfg!(any(not(debug_assertions), feature = "desktop-preview"));
+const MAX_CRASHES: u32 = if RECOVERY_ENABLED { 5 } else { 0 };
 
 pub struct AppManager {
     platform: Platform,
@@ -81,6 +81,7 @@ impl AppManager {
     fn monitoring_loop(&self, app_just_launched: bool) {
         let mut crash_count = 0u32;
         let mut app_was_connected = true;
+        let mut missed_probe = false;
         // Absolute deadline until which IPC failures are ignored (startup / resume grace).
         let mut grace_until: Option<Instant> =
             app_just_launched.then(|| Instant::now() + STARTUP_TIMEOUT);
@@ -106,6 +107,7 @@ impl AppManager {
                 was_suspended = false;
                 crash_count = 0;
                 app_was_connected = true;
+                missed_probe = false;
                 grace_until = Some(Instant::now() + RESUME_GRACE);
                 log::info!(
                     "Resumed from sleep — crash counter reset, granting {}s grace window.",
@@ -116,7 +118,12 @@ impl AppManager {
 
             // ── Normal health check ───────────────────────────────────────────────────
 
-            if AppIpc::can_stablish_connection() {
+            let connected = AppIpc::can_stablish_connection();
+            if crate::EXITING.load(Ordering::SeqCst) {
+                return;
+            }
+            if connected {
+                missed_probe = false;
                 if !app_was_connected {
                     log::info!("Seelen UI reconnected successfully, resetting crash counter.");
                     crash_count = 0;
@@ -133,6 +140,13 @@ impl AppManager {
             if matches!(grace_until, Some(deadline) if Instant::now() < deadline) {
                 continue;
             }
+
+            if RECOVERY_ENABLED && !missed_probe {
+                missed_probe = true;
+                log::debug!("Seelen UI IPC probe failed, checking again before restarting.");
+                continue;
+            }
+            missed_probe = false;
 
             log_error!(TaskbarManager::instance().restore());
             // Failure: either the app was connected and just disappeared (runtime crash),
@@ -152,6 +166,9 @@ impl AppManager {
             let backoff = Duration::from_millis(500 * crash_count as u64);
             log::info!("Restarting Seelen UI in {}ms…", backoff.as_millis());
             std::thread::sleep(backoff);
+            if crate::EXITING.load(Ordering::SeqCst) {
+                return;
+            }
             log_error!(self.launch_app());
             grace_until = Some(Instant::now() + STARTUP_TIMEOUT);
         }

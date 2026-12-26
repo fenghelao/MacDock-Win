@@ -50,7 +50,8 @@ impl TaskbarManager {
 
     pub fn hide(&'static self) {
         let mut visibility = self.visibility.lock();
-        if visibility.recovery_requested {
+        // A show event can ask the desktop to hide the taskbar again while shutdown restores it.
+        if crate::EXITING.load(Ordering::SeqCst) || visibility.recovery_requested {
             return;
         }
         visibility.hidden = true;
