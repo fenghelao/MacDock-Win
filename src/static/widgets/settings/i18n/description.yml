@@ -11,7 +11,7 @@ cy: Prif gymhwysiad gosodiadau UI Seelen ar gyfer ffurfweddu pob teclyn ac ymddy
 da: Den vigtigste Seelen UI-indstillingsapplikation til konfiguration af alle widgets og adfærd
 de: Die Hauptanwendung für Seelen-Benutzeroberflächeneinstellungen zum Konfigurieren aller Widgets und Verhaltensweisen
 el: Η κύρια εφαρμογή ρυθμίσεων διεπαφής χρήστη Seelen για τη διαμόρφωση όλων των γραφικών στοιχείων και συμπεριφορών
-en: The main Seelen UI settings application for configuring all widgets and behaviors
+en: The main MacDock-Win settings application for configuring all widgets and behaviors
 es: La aplicación principal de configuración de UI de Seelen para configurar todos los widgets y comportamientos.
 et: Peamine Seeleni kasutajaliidese seadete rakendus kõigi vidinate ja käitumisviiside konfigureerimiseks
 eu: Widget eta portaera guztiak konfiguratzeko Seelen UI ezarpenen aplikazio nagusia
@@ -67,6 +67,6 @@ ur: تمام ویجٹس اور طرز عمل کو ترتیب دینے کے لی�
 uz: Barcha vidjetlar va xatti-harakatlarni sozlash uchun asosiy Seelen UI sozlamalari ilovasi
 vi: Ứng dụng cài đặt giao diện người dùng Seelen chính để định cấu hình tất cả các tiện ích và hành vi
 yo: Ohun elo eto Seelen UI akọkọ fun atunto gbogbo awọn ẹrọ ailorukọ ati awọn ihuwasi
-zh-CN: Seelen UI 的主设置应用，用于配置所有部件与行为。
-zh-TW: 用於配置所有小部件和行為的主要 Seelen UI 設定應用程式
+zh-CN: MacDock-Win 的主设置应用，用于配置所有部件与行为。
+zh-TW: 用於配置所有小部件和行為的主要 MacDock-Win 設定應用程式
 zu: Uhlelo lokusebenza oluyinhloko lwezilungiselelo ze-Seelen UI lokumisa wonke amawijethi nokuziphatha

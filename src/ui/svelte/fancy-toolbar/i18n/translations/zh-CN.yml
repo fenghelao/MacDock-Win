@@ -23,6 +23,12 @@ context_menu:
   restore: 恢复默认值
   settings: 设置
   task_manager: 任务管理器
+host_monitor:
+  fan_duty: 'FAN {{value}}%'
+  temperature: 'TEMP {{value}}°C'
+lock_screen:
+  failed: 无法锁屏并保持电脑唤醒，点击重试。
+  keep_awake: 锁屏并保持电脑唤醒
 media:
   default_multimedia_volume: 多媒体音量
   device:

@@ -98,8 +98,8 @@ function LoginForm() {
 
   return (
     <div className={cs.loginCard}>
-      <img src="./company_logo.svg" className={cs.logo} alt="Seelen UI" />
-      <h3 className={cs.loginTitle}>Seelen Corp.</h3>
+      <img src="./company_logo.svg" className={cs.logo} alt="MacDock-Win" />
+      <h3 className={cs.loginTitle}>MacDock-Win</h3>
 
       {error && <p className={cs.error}>{error}</p>}
 

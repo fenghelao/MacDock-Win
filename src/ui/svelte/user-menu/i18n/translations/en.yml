@@ -16,6 +16,6 @@ profile:
   open_onedrive: Open OneDrive directory
   open_user_folder: Open user directory
 seelen_options:
-  open_installation_folder: Open Seelen settings folder
-  open_log_folder: Open Seelen log folder
-  title: Seelen directories
+  open_installation_folder: Open MacDock-Win settings folder
+  open_log_folder: Open MacDock-Win log folder
+  title: MacDock-Win directories

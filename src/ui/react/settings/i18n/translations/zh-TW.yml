@@ -27,15 +27,15 @@ apps_configurations:
     workspace: 工作區
     workspace_placeholder: 無
   bundled_msg: 這些捆綁的配置不可編輯，旨在為您提供最佳體驗而沒有自定義。他們會自動為您配置最常見的應用程序。
-  bundled_title: App Config與Seelen捆綁在一起
+  bundled_title: App Config 與 MacDock-Win 捆綁在一起
   confirm_delete: 您確定要刪除此設定嗎？
   confirm_delete_title: 確認刪除
   delete: 刪除
   export: 匯出
   export_full: 按應用程式匯出設定
   extra_info: >-
-    SEELEN
-    UI僅使用每個應用程序使用一個標識符（第一次匹配），因此“如何指定”的順序很重要，最新添加的添加將得到優先級，因為註意表的默認情況下是從最新到舊的。
+    MacDock-Win
+    僅使用每個應用程序使用一個標識符（第一次匹配），因此“如何指定”的順序很重要，最新添加的添加將得到優先級，因為註意表的默認情況下是從最新到舊的。
   identifier:
     add_block: 添加塊
     and: 和
@@ -71,7 +71,7 @@ devtools:
   custom_config_file: 載入自定義設定文件
   data_folder: 數據文件夾
   enable: 啟用開發人員工具
-  enable_description: 解鎖用於檢查和除錯 Seelen UI 內部結構的進階工具。不建議日常使用。
+  enable_description: 解鎖用於檢查和除錯 MacDock-Win 內部結構的進階工具。不建議日常使用。
   icons: 快取圖示
   install_folder: 安裝文件夾
   load: 載入
@@ -104,7 +104,7 @@ devtools:
     tab: 小部件
     widget_id: 小部件 ID
 discord_banner:
-  message: 與其他 Seelen UI 使用者聯繫、獲取協助、分享主題並了解最新消息。
+  message: 與其他 MacDock-Win 使用者聯繫、獲取協助、分享主題並了解最新消息。
   title: 加入我們的社群
 extras:
   backup_group: 雲端備份
@@ -116,8 +116,8 @@ extras:
   clear_icons_tooltip: 小工具可能需要重新啟動才會生效
   discord_rpc: Discord富狀態
   discord_rpc_description: 向大家展示您的風格！
-  exit: 退出Seelen
-  relaunch: 重新啟動Seelen
+  exit: 退出 MacDock-Win
+  relaunch: 重新啟動 MacDock-Win
   streaming_mode: 串流模式
   streaming_mode_description: 用佔位符取代敏感資訊（例如電子郵件），以在錄製或螢幕截圖期間保護隱私。
   version: 版本
@@ -149,7 +149,7 @@ general:
       minimal: 基本優化
     plugged: 插電或充電時
   polling_interval: 系統輪詢間隔
-  polling_interval_description: Seelen UI 檢查 CPU、RAM、網路和磁碟活動等系統資源的頻率（以秒為單位）。數字越小意味著更新越頻繁，但資源使用率會稍高。
+  polling_interval_description: MacDock-Win 檢查 CPU、RAM、網路和磁碟活動等系統資源的頻率（以秒為單位）。數字越小意味著更新越頻繁，但資源使用率會稍高。
   saturday: 星期六
   start_of_week: 一週的第一天
   startup: 開機時自動啟動
@@ -200,7 +200,7 @@ reset_configurations: 重置設定
 reset_to_default: 恢復為預設值
 resources:
   affected_widgets: 受影響的小工具
-  app_outdated: 此資源需要較新版本的Seelen UI才能正常運作。
+  app_outdated: 此資源需要較新版本的 MacDock-Win 才能正常運作。
   coming_soon: 即將推出
   corrupted_wallpaper: 無法擷取縮圖 - 影片格式已損壞或不受支持
   delete: 刪除資源
@@ -211,7 +211,7 @@ resources:
   included_plugins: 包含的擴充功能
   modified: 修改的
   open_folder: 打開資源文件夾
-  outdated: 此資源是為舊版Seelen UI設計的，可能無法正常運作。
+  outdated: 此資源是為舊版 MacDock-Win 設計的，可能無法正常運作。
   see_on_website: 查看詳情
   update_now: 更新
   updates_available: 可用更新
@@ -219,7 +219,7 @@ resources:
 review_request:
   not_now: 再體驗看看
   sure: 當然！
-  title: 喜歡Seelen UI嗎？
+  title: 喜歡 MacDock-Win 嗎？
 save: 保存
 save_and_restart: 保存並重新啟動
 search: 搜尋
@@ -228,7 +228,7 @@ security:
   perms:
     kill_processes: 強制關閉應用程式
     manage_app_windows: 控制其他應用程式的窗口
-    modify_configuration: 修改Seelen UI配置
+    modify_configuration: 修改 MacDock-Win 配置
     open_file: 開啟文件
     run: 運行程式
 see_more: 查看更多
@@ -243,13 +243,13 @@ shortcuts:
   duplicate_error: 偵測到衝突的捷徑
   duplicate_error_hint: 有些快捷鍵被指派給多個操作。禁用衝突的小部件之一或重新分配重複的鍵綁定來解決。
   enable: 使用內建快捷鍵
-  enable_tooltip: 禁用您使用SEELEN UI客戶端實現自己的快捷方式系統
+  enable_tooltip: 禁用您使用 MacDock-Win 客戶端實現自己的快捷方式系統
   labels:
     create_new_workspace: 創建新工作區
     create_new_workspace_row: 建立新的工作區行
     destroy_current_workspace: 刪除當前工作區
-    misc_force_quit: 強制退出Seelen
-    misc_force_restart: 強制重新啟動Seelen
+    misc_force_quit: 強制退出 MacDock-Win
+    misc_force_restart: 強制重新啟動 MacDock-Win
     move_to_workspace: 移至工作區{{0}}
     pause_toggle: 暫停/恢復快捷方式
     send_to_next_workspace: 將視窗傳送到下一個工作區
@@ -401,11 +401,11 @@ weg:
 welcome:
   give_a_review: 發表評論
   message: >-
-    Seelen UI 是一個適用於 Windows 的免費開源桌面環境。
+    MacDock-Win 是一個適用於 Windows 的免費開源桌面環境。
     在這裡，您可以完全控制桌面的外觀和行為，允許您自定義每個細節以匹配您的工作流程和風格。
   ok: 讓我們開始吧！
-  review: 如果您喜歡使用 Seelen UI，請考慮在商店留下評論，您的回饋有助於專案的發展和改進。
-  title: 歡迎來到Seelen UI！
+  review: 如果您喜歡使用 MacDock-Win，請考慮在商店留下評論，您的回饋有助於專案的發展和改進。
+  title: 歡迎來到 MacDock-Win！
 widget:
   add_workspace_override: 覆蓋工作區
   default_instance: 預設視窗

@@ -66,7 +66,7 @@ export function Information() {
       </div>
 
       <SettingsGroup>
-        <SettingsSubGroup label="Seelen UI">
+        <SettingsSubGroup label="MacDock-Win">
           <SettingsOption
             label={t("extras.version")}
             description={isFixed ? t("extras.version_fixed") : false}

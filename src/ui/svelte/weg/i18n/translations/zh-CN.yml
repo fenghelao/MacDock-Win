@@ -37,4 +37,6 @@ trash_bin:
   item_count: '{{0}} 项'
   label: 回收站
 weg:
+  badge_count: '{{0}}，{{1}} 条未读'
+  badge_dot: '{{0}}，有新动态'
   empty: 暂无内容显示
