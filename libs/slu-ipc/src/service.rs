@@ -85,6 +85,10 @@ impl ServiceIpc {
         send_with_retry(|| Self::try_send(&data)).await
     }
 
+    pub async fn request(message: SvcAction) -> Result<IpcResponse> {
+        Self::try_send(&message.to_bytes()?).await
+    }
+
     pub fn send_blocking(message: SvcAction) -> Result<IpcResponse> {
         let data = message.to_bytes()?;
         let stream = connect(&Self::path())?;

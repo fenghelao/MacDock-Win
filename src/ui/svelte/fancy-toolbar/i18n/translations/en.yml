@@ -23,6 +23,12 @@ context_menu:
   restore: Restore to Default
   settings: Settings
   task_manager: Task Manager
+host_monitor:
+  fan_duty: 'FAN {{value}}%'
+  temperature: 'TEMP {{value}}°C'
+lock_screen:
+  failed: Could not lock and keep the PC awake. Click to try again.
+  keep_awake: Lock screen and keep PC awake
 media:
   default_multimedia_volume: Multimedia Volume
   device:

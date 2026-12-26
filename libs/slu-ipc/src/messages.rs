@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use seelen_core::{
     rect::Rect,
     state::shortcuts::ResolvedShortcut,
-    system_state::{WindowHandle, WindowState},
+    system_state::{CaseFanStatus, WindowHandle, WindowState},
 };
 use serde::{Deserialize, Serialize};
 
@@ -16,6 +16,7 @@ use crate::{
 pub enum IpcResponse {
     Success,
     Err(String),
+    CaseFanStatus(CaseFanStatus),
 }
 
 impl IpcResponse {
@@ -23,6 +24,9 @@ impl IpcResponse {
         match self {
             IpcResponse::Success => Ok(()),
             IpcResponse::Err(err) => Err(Error::IpcResponse(err)),
+            IpcResponse::CaseFanStatus(_) => {
+                Err(Error::IpcResponse("Unexpected case fan status".into()))
+            }
         }
     }
 
@@ -132,6 +136,8 @@ pub enum SvcAction {
     RestoreNativeWallpaper,
     /// Restores the native taskbar and keeps it visible for this service instance.
     RecoverNativeTaskbar,
+    GetCaseFanStatus,
+    SetCaseFanEnabled(bool),
 }
 
 impl SvcAction {

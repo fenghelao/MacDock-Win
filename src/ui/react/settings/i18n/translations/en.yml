@@ -155,6 +155,25 @@ extras:
     automatically updated with Windows updates.
 general:
   accent_color: Accent color
+  case_fan:
+    automatic: Automatic fan speed
+    change_error: Could not change automatic fan speed. {{details}}
+    description: Adjust the configured case fan according to CPU temperature.
+    duty: Measured output
+    duty_value: '{{value}}%'
+    loading: Reading status…
+    no_reading: '—'
+    'off': Off
+    read_error: Could not read fan control status. {{details}}
+    rpm_value: '{{value}} RPM'
+    running: Running
+    speed: Fan speed
+    status: Status
+    temperature: CPU temperature
+    temperature_value: '{{value}} °C'
+    title: Case fan
+    unavailable: Unavailable
+    waiting: Waiting for the controller
   date_format: Date format
   date_format_how_to: How to write a date format?
   hardware_acceleration: Hardware acceleration

@@ -8,6 +8,7 @@ target
 gen
 src/runtime
 /src/static/listrun/
+/src/static/hardware-monitor/
 
 # Submission Files
 /scripts/SBTemp

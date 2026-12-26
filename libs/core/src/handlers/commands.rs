@@ -234,6 +234,18 @@ slu_commands_declaration! {
         @fallible()
         export_desktop_diagnostics() -> Option<String>,
 
+    // Case fan
+    GetCaseFanStatus =
+        @webview()
+        @async()
+        @fallible()
+        get_case_fan_status() -> CaseFanStatus,
+    SetCaseFanEnabled =
+        @webview()
+        @async()
+        @fallible()
+        set_case_fan_enabled(enabled: bool) -> CaseFanStatus,
+
     // General
     OpenFile =
         @webview()
@@ -539,6 +551,10 @@ slu_commands_declaration! {
     Lock =
         @fallible()
         lock(),
+    LockAndKeepAwake =
+        @webview()
+        @fallible()
+        lock_and_keep_awake(),
 
     // SeelenWeg
     WegCloseApp =

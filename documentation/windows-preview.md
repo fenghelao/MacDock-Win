@@ -2,7 +2,7 @@
 
 The x64 NSIS preview includes the desktop, ListRun, and a **Restore Windows taskbar** Start Menu shortcut. It runs on
 Windows 11 with the Microsoft Edge WebView2 Runtime. The preview installer and its payload use a debug build with no
-Authenticode signature.
+Authenticode signature. The desktop and its login service run without a console window.
 
 The preview shares the application identifier `com.seelen.seelen-ui` and the login service with Seelen UI. Use an
 isolated Windows 11 machine or VM for the install and uninstall tests when Seelen UI is already in use.
@@ -10,10 +10,15 @@ isolated Windows 11 machine or VM for the install and uninstall tests when Seele
 Press **Ctrl + Alt + A** to open Windows Snipping Tool. If another app already registered that combination, use **Ctrl +
 Alt + Shift + A** for MacDock-Win. You can change the binding under **Settings → Shortcuts → Take a Region Screenshot**.
 
+On a supported MSI MPG Z690 EDGE TI WIFI setup with the PawnIO driver, **Settings → General → Case fan** shows CPU
+temperature, fan speed, and PWM output. Enable **Automatic fan speed** for the configured case fan channel. The desktop
+service remembers the switch across restarts and returns control to the motherboard when switched off.
+
 ## Build the installer
 
-Use the Windows x64 MSVC Rust toolchain and install the repository dependencies with `npm ci`. Stage an authorized x64
-ListRun build and its license. The staging script stores the files in a Git-ignored resource directory.
+Use the Windows x64 MSVC Rust toolchain and the .NET 8 SDK, and install the repository dependencies with `npm ci`. Stage
+an authorized x64 ListRun build and its license. The staging script stores the files in a Git-ignored resource
+directory.
 
 ```powershell
 npx tsx scripts/prepare-listrun.ts 'C:\path\to\listrun.exe' 'C:\path\to\LICENSE'

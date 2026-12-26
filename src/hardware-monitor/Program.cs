@@ -12,11 +12,16 @@ try
 {
     if (args is ["--control", var controlId, var fanId, var temperatureId])
     {
-        FanDevice.Run(computer, controlId, fanId, temperatureId, jsonOptions);
+        FanDevice.Run(computer, controlId, fanId, temperatureId, null, jsonOptions);
+        return 0;
+    }
+    if (args is ["--control", var checkedControlId, var checkedFanId, var checkedTemperatureId, var temperatureName])
+    {
+        FanDevice.Run(computer, checkedControlId, checkedFanId, checkedTemperatureId, temperatureName, jsonOptions);
         return 0;
     }
     if (args.Length != 0)
-        throw new ArgumentException("Usage: MacDock.HardwareMonitor [--control <control-id> <fan-id> <temperature-id>]");
+        throw new ArgumentException("Usage: MacDock.HardwareMonitor [--control <control-id> <fan-id> <temperature-id> [temperature-name]]");
 
     computer.Open();
     var readings = computer.Hardware.SelectMany(ReadSensors).ToArray();

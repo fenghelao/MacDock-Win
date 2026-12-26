@@ -1,4 +1,5 @@
 mod bluetooth;
+mod case_fan;
 mod clipboard;
 mod components;
 mod fan_curve;
@@ -23,6 +24,7 @@ mod window_identity;
 mod window_state;
 
 pub use bluetooth::*;
+pub use case_fan::*;
 pub use clipboard::*;
 pub use components::*;
 pub use fan_curve::*;

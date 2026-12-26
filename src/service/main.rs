@@ -1,6 +1,11 @@
-// Prevents additional console window on Windows in release
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+// Installed builds run independently of a Windows console.
+#![cfg_attr(
+    any(not(debug_assertions), feature = "desktop-preview"),
+    windows_subsystem = "windows"
+)]
 
+#[path = "../case_fan_control.rs"]
+mod case_fan_control;
 mod cli;
 mod error;
 mod logger;
@@ -20,8 +25,9 @@ use crate::{
     error::Result,
     logger::SluServiceLogger,
     modules::{
-        app_management::AppManager, hotkeys::HotkeysManager, lifecycle::LifecycleManager,
-        native_wallpaper::NativeWallpaperManager, startup::StartupManager, taskbar::TaskbarManager,
+        app_management::AppManager, case_fan::CaseFanManager, hotkeys::HotkeysManager,
+        lifecycle::LifecycleManager, native_wallpaper::NativeWallpaperManager,
+        startup::StartupManager, taskbar::TaskbarManager,
     },
 };
 
@@ -66,6 +72,7 @@ pub fn exit(code: u32) {
 pub fn setup() -> Result<()> {
     platform::prepare_process()?;
     ServiceIpc::start(crate::cli::processing::process_action)?;
+    CaseFanManager::instance();
     // suspend/resume and end of session (shutdown, logoff, package update) listeners
     LifecycleManager::instance();
 
@@ -81,11 +88,12 @@ pub fn setup() -> Result<()> {
     Ok(())
 }
 
-/// Restores what the service changed on the system: native taskbar, wallpaper and shortcuts.
+/// Restores the native taskbar, wallpaper, shortcuts and firmware fan control.
 fn cleanup() {
     log_error!(TaskbarManager::instance().restore());
     log_error!(NativeWallpaperManager::instance().restore());
     HotkeysManager::instance().stop();
+    CaseFanManager::stop();
 }
 
 #[tokio::main]

@@ -47,6 +47,12 @@ pub fn is_locked() -> bool {
 #[inline]
 pub fn set_locked(locked: bool) {
     IS_LOCKED.store(locked, Ordering::Release);
+    imp::on_lock_changed(locked);
+}
+
+/// Locks the current session and asks the OS to defer automatic sleep until unlock.
+pub fn lock_and_keep_awake() -> Result<()> {
+    imp::lock_and_keep_awake()
 }
 
 /// Identifier of the current OS logon session. Stable while the user stays logged in (app

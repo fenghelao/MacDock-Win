@@ -23,6 +23,7 @@
 //! - The native layer never knows about the manager: it reports through the callback it receives.
 
 pub mod app_management;
+pub mod case_fan;
 pub mod environment;
 pub mod hotkeys;
 pub mod lifecycle;

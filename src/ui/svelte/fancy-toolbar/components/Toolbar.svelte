@@ -11,9 +11,10 @@
   import { locale, t } from "../i18n/index.ts";
   import { listToGroups, plugins, restoreStateToDefault, toolbarActions, toolbarState } from "../state/items.svelte.ts";
   import { settingsState } from "../state/settings.svelte.ts";
+  import { systemState } from "../state/system.svelte.ts";
   import { hiddenByAutohide, setToolbarIsDraggingItem } from "../state/hidden.svelte.ts";
   import { windowsState } from "../state/windows.svelte.ts";
-  import { matchIds } from "../utils.ts";
+  import { getHostMonitorAnchor, matchIds } from "../utils.ts";
   import ItemsGroup from "./ItemsGroup.svelte";
   import CornerAction from "./CornerAction.svelte";
   import Item from "./Item.svelte";
@@ -25,6 +26,12 @@
   // ── Derived splits ───────────────────────────────────────────────────────
 
   const groups = $derived(listToGroups(toolbarState.items, true));
+  const hostMonitorAnchor = $derived(getHostMonitorAnchor(groups));
+  const hasHostMonitor = $derived(hostMonitorAnchor !== undefined);
+
+  $effect(() => {
+    return hasHostMonitor ? systemState.monitorCaseFan() : undefined;
+  });
 
   // dnd-kit's `move()` reorders by index within the full, unfiltered items
   // array, so sortables must report their true index there, not their
@@ -221,9 +228,9 @@
     onDragOver={handleDragOver}
     onDragEnd={handleDragEnd}
   >
-    <ItemsGroup placement="left" items={groups.left} {itemIndexById} />
-    <ItemsGroup placement="center" items={groups.center} {itemIndexById} />
-    <ItemsGroup placement="right" items={groups.right} {itemIndexById} />
+    <ItemsGroup placement="left" items={groups.left} {itemIndexById} {hostMonitorAnchor} />
+    <ItemsGroup placement="center" items={groups.center} {itemIndexById} {hostMonitorAnchor} />
+    <ItemsGroup placement="right" items={groups.right} {itemIndexById} {hostMonitorAnchor} />
 
     <DragOverlay>
       {#snippet children(source)}

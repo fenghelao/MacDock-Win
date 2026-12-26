@@ -5,12 +5,15 @@ use std::sync::Once;
 
 use seelen_core::{
     handlers::SeelenEvent,
+    resource::WidgetId,
     system_state::{Battery, PowerMode, PowerStatus},
 };
 
 use crate::{
     app::emit_to_webviews,
     error::{Result, ResultLogExt},
+    platform::session,
+    widgets::webview::WidgetWebviewLabel,
 };
 
 pub use self::{application::PowerManager, domain::PowerEvent};
@@ -65,6 +68,14 @@ impl crate::tauri_handlers::Handlers {
 
     pub fn lock() -> Result<()> {
         get_manager().lock()
+    }
+
+    pub fn lock_and_keep_awake(webview: tauri::WebviewWindow) -> Result<()> {
+        if WidgetWebviewLabel::try_from_raw(webview.label())?.widget_id != WidgetId::known_toolbar()
+        {
+            return Err("Only the toolbar can lock the session and keep it awake".into());
+        }
+        session::lock_and_keep_awake()
     }
 
     pub fn restart(install_updates: Option<bool>) -> Result<()> {

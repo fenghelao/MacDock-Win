@@ -3,12 +3,13 @@ use slu_ipc::messages::{IpcResponse, SvcAction};
 use crate::{
     error::Result,
     modules::{
-        hotkeys::HotkeysManager, native_wallpaper::NativeWallpaperManager, startup::StartupManager,
-        taskbar::TaskbarManager, window_positioning::WindowPositioningManager,
+        case_fan::CaseFanManager, hotkeys::HotkeysManager,
+        native_wallpaper::NativeWallpaperManager, startup::StartupManager, taskbar::TaskbarManager,
+        window_positioning::WindowPositioningManager,
     },
 };
 
-async fn _process_action(command: SvcAction) -> Result<()> {
+async fn _process_action(command: SvcAction) -> Result<IpcResponse> {
     match command {
         SvcAction::Stop => crate::exit(0),
         // -----------------------------------------------------------------------
@@ -56,14 +57,24 @@ async fn _process_action(command: SvcAction) -> Result<()> {
                 .await
                 .map_err(|err| err.to_string())??
         }
+        SvcAction::GetCaseFanStatus => {
+            return Ok(IpcResponse::CaseFanStatus(
+                CaseFanManager::instance().status(),
+            ));
+        }
+        SvcAction::SetCaseFanEnabled(enabled) => {
+            let manager = CaseFanManager::instance();
+            manager.set_enabled(enabled)?;
+            return Ok(IpcResponse::CaseFanStatus(manager.status()));
+        }
     }
-    Ok(())
+    Ok(IpcResponse::Success)
 }
 
 pub async fn process_action(command: SvcAction) -> IpcResponse {
     log::trace!("Processing action: {:?}", command);
     match _process_action(command).await {
-        Ok(()) => IpcResponse::Success,
+        Ok(response) => response,
         Err(err) => IpcResponse::Err(err.to_string()),
     }
 }

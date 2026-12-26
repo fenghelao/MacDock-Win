@@ -1,9 +1,13 @@
-// Prevents additional console window on Windows in release
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+// Installed builds run independently of a Windows console.
+#![cfg_attr(
+    any(not(debug_assertions), feature = "desktop-preview"),
+    windows_subsystem = "windows"
+)]
 #![feature(never_type)]
 
 mod app;
 mod backups;
+mod case_fan;
 mod cli;
 mod diagnostics;
 mod error;

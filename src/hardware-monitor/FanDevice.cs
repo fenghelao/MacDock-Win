@@ -16,6 +16,7 @@ internal static class FanDevice
         string controlId,
         string fanId,
         string temperatureId,
+        string? requiredTemperatureName,
         JsonSerializerOptions jsonOptions)
     {
         using var lease = new Mutex(false, @"Global\MacDock-Win.FanControl");
@@ -29,6 +30,8 @@ internal static class FanDevice
             var output = FindSensor(sensors, controlId, SensorType.Control);
             var fan = FindSensor(sensors, fanId, SensorType.Fan);
             var temperature = FindSensor(sensors, temperatureId, SensorType.Temperature);
+            if (requiredTemperatureName is not null && temperature.Name != requiredTemperatureName)
+                throw new InvalidOperationException($"Expected temperature sensor {requiredTemperatureName}, found {temperature.Name}.");
             if (!ReferenceEquals(output.Hardware, fan.Hardware) || output.Index != fan.Index)
                 throw new ArgumentException("The PWM output and RPM input must identify the same fan channel.");
 

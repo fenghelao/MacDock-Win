@@ -1,7 +1,12 @@
+import { type AllSeelenCommandReturns, invoke, SeelenCommand } from "@seelen-ui/lib";
 import { FancyToolbarSide } from "@seelen-ui/lib/types";
 import { currentMonitorId, monitors, mousePos, virtualDesktop } from "./getters.svelte.ts";
 
 export { virtualDesktop };
+
+const CASE_FAN_REFRESH_MS = 3_000;
+type CaseFanStatus = AllSeelenCommandReturns[SeelenCommand.GetCaseFanStatus];
+let caseFanStatus = $state.raw<CaseFanStatus | null>(null);
 
 const _currentMonitor = $derived.by(() => {
   const monitor = monitors.value.find((m) => m.id === currentMonitorId);
@@ -37,6 +42,35 @@ class SystemState {
 
   get mouseAtEdge(): FancyToolbarSide | null {
     return _mouseAtEdge;
+  }
+
+  get caseFanStatus() {
+    return caseFanStatus;
+  }
+
+  monitorCaseFan(): () => void {
+    let active = true;
+    let timer: number | undefined;
+
+    async function refresh() {
+      let status: CaseFanStatus | null = null;
+      try {
+        status = await invoke(SeelenCommand.GetCaseFanStatus);
+      } catch {
+        // CPU usage remains available when the desktop service is unavailable.
+      }
+      if (active) {
+        caseFanStatus = status;
+        timer = window.setTimeout(refresh, CASE_FAN_REFRESH_MS);
+      }
+    }
+
+    void refresh();
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      caseFanStatus = null;
+    };
   }
 }
 
