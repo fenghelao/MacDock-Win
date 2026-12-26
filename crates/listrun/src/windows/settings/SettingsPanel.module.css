@@ -1,0 +1,207 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: var(--ios-bg);
+  color: var(--ios-label);
+}
+
+.navBar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 4px 8px;
+  border-bottom: 0.5px solid var(--ios-separator);
+  background: var(--ios-material);
+  backdrop-filter: saturate(180%) blur(20px);
+}
+
+.navBar h1 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.navBar > button:first-child {
+  justify-self: start;
+}
+
+.saveButton {
+  justify-self: end;
+  font-weight: 600;
+}
+
+.content {
+  flex: 1;
+  min-height: 0;
+  padding: 4px 16px 16px;
+  overflow-y: auto;
+}
+
+.group {
+  margin-top: 18px;
+}
+
+.groupTitle {
+  margin: 0 16px 6px;
+  color: var(--ios-secondary);
+  font-size: 12px;
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.groupFooter {
+  margin: 6px 16px 0;
+  color: var(--ios-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.card {
+  overflow: hidden;
+  border-radius: var(--ios-radius);
+  background: var(--ios-card);
+}
+
+.cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 6px 16px;
+}
+
+.cell + .cell::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 16px;
+  border-top: 0.5px solid var(--ios-separator);
+}
+
+.cellLabel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 15px;
+}
+
+.cellLabel small {
+  color: var(--ios-secondary);
+  font-size: 12px;
+}
+
+.textField {
+  min-width: 0;
+  width: 180px;
+  border: 0;
+  border-radius: 8px;
+  padding: 6px 10px;
+  background: var(--ios-fill);
+  text-align: right;
+  outline: none;
+}
+
+.textField:disabled {
+  opacity: 0.4;
+}
+
+.textArea {
+  display: block;
+  width: 100%;
+  border: 0;
+  padding: 10px 16px;
+  background: transparent;
+  resize: vertical;
+  outline: none;
+}
+
+.slider {
+  width: 180px;
+}
+
+.diagnostics {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 16px;
+  color: var(--ios-secondary);
+  font-size: 12px;
+}
+
+.diagnostics [role="alert"] {
+  color: var(--ios-red);
+}
+
+.placeholder {
+  margin: 0;
+  padding: 12px 16px;
+  color: var(--ios-secondary);
+}
+
+.location {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 16px;
+}
+
+.location + .location {
+  border-top: 0.5px solid var(--ios-separator);
+}
+
+.location .textField {
+  width: 100%;
+  text-align: left;
+}
+
+.locationTitle,
+.locationActions,
+.recovery {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.locationTitle {
+  justify-content: space-between;
+}
+
+.locationTitle span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.locationTitle small {
+  color: var(--ios-secondary);
+}
+
+.destructive {
+  color: var(--ios-red);
+}
+
+.recovery {
+  padding: 10px 16px;
+}
+
+.recovery .textField {
+  flex: 1;
+  text-align: left;
+}
+
+.status {
+  padding: 8px 16px;
+  border-top: 0.5px solid var(--ios-separator);
+  background: var(--ios-material);
+  color: var(--ios-secondary);
+  font-size: 12px;
+}

@@ -1,0 +1,55 @@
+.status {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  color: var(--ios-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.compact {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+}
+
+.compact > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.compact progress {
+  grid-column: 1 / -1;
+}
+.errorDetails {
+  font-size: 11px;
+}
+.errorDetails[open] {
+  grid-column: 1 / -1;
+}
+.errorDetails small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.status progress {
+  width: 100%;
+  height: 5px;
+  accent-color: var(--ios-tint);
+}
+
+.directory {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status progress {
+    animation: none;
+  }
+}

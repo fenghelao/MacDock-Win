@@ -7,7 +7,6 @@ dist
 target
 gen
 src/runtime
-/src/static/listrun/
 
 # Submission Files
 /scripts/SBTemp

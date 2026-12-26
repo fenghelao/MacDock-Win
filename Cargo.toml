@@ -17,6 +17,7 @@ codegen-units = 1
 
 [workspace]
 members = [
+  "crates/listrun/src-tauri",
   "libs/core",
   "libs/positioning",
   "libs/slu-ipc",

@@ -5,6 +5,7 @@ import { parseArgs } from "./build/config.ts";
 import { extractIcons } from "./build/steps/icons.ts";
 import { cleanDist } from "./build/steps/cleanup.ts";
 import { discoverEntryPoints, groupEntryPointsByFramework } from "./build/steps/discover.ts";
+import { buildListrun } from "./build/builders/listrun.ts";
 import { buildReact } from "./build/builders/react.ts";
 import { buildSvelte } from "./build/builders/svelte.ts";
 import { buildVanilla } from "./build/builders/vanilla.ts";
@@ -49,6 +50,7 @@ async function main() {
   console.time("Total build time");
 
   await Promise.all([
+    buildListrun(args),
     buildReact(groupedEntryPoints.react, allAppFolders, args),
     buildSvelte(groupedEntryPoints.svelte, allAppFolders, args),
     buildVanilla(groupedEntryPoints.vanilla, allAppFolders, args),

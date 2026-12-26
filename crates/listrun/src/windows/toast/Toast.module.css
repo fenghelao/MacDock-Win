@@ -1,0 +1,28 @@
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 100%;
+  padding: 10px 16px;
+  background: var(--ios-material);
+  backdrop-filter: saturate(180%) blur(20px);
+  color: var(--ios-label);
+  font-size: 13px;
+  line-height: 1.35;
+  overflow: hidden;
+}
+
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ios-orange);
+}
+
+.message {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}

@@ -1,0 +1,204 @@
+.window {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--ios-material);
+  backdrop-filter: saturate(180%) blur(20px);
+  color: var(--ios-label);
+  overflow: hidden;
+}
+
+.searchRow {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 12px 10px;
+}
+
+.field {
+  flex: 1;
+}
+
+.input {
+  font-size: 18px;
+}
+
+.content {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 12px 12px;
+  overflow: hidden;
+}
+
+.results,
+.recentResults {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-radius: var(--ios-radius);
+  background: var(--ios-card);
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.recentResults {
+  margin: 0 12px 12px;
+  overflow-y: auto;
+}
+
+.result,
+.selected {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+  padding: 4px 10px;
+}
+
+.result + .result::before,
+.result + .selected::before,
+.selected + .result::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 12px;
+  border-top: 0.5px solid var(--ios-separator);
+}
+
+.selected {
+  background: var(--ios-selection-strong);
+  color: #ffffff;
+}
+
+.resultText {
+  display: grid;
+  grid-template-columns: minmax(100px, 0.4fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+}
+
+.resultName {
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.result small,
+.selected small {
+  overflow: hidden;
+  color: var(--ios-secondary);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selected small {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.actions {
+  display: inline-flex;
+  flex: none;
+  gap: 4px;
+}
+
+.actions button {
+  border: 0;
+  border-radius: 999px;
+  padding: 3px 10px;
+  background: var(--ios-fill);
+  color: var(--ios-tint);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.selected .actions button {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.indexPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--ios-radius);
+  background: var(--ios-card);
+  color: var(--ios-secondary);
+  font-size: 12px;
+}
+
+.indexDetails {
+  flex: none;
+  color: var(--ios-secondary);
+  font-size: 12px;
+  max-height: 110px;
+  overflow-y: auto;
+}
+
+.metaRow {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.metaRow > small {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.metaRow > div {
+  flex: none;
+}
+
+.queryState {
+  flex: none;
+  color: var(--ios-secondary);
+  font-size: 12px;
+}
+
+.location {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.location small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.locationForm {
+  display: flex;
+  gap: 8px;
+}
+
+.locationForm input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  border-radius: var(--ios-radius-small);
+  padding: 7px 10px;
+  background: var(--ios-fill);
+  outline: none;
+}

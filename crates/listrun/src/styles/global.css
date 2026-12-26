@@ -1,0 +1,289 @@
+/*
+ * iOS-style design tokens (system colors, grouped backgrounds, materials)
+ * with an iOS dark palette. Theme: `data-theme` on <html> (system/light/dark).
+ */
+:root,
+[data-theme] {
+  --font-ui:
+    -apple-system,
+    BlinkMacSystemFont,
+    "SF Pro Text",
+    "SF Pro Display",
+    "Segoe UI Variable Text",
+    "Segoe UI",
+    "PingFang SC",
+    "Microsoft YaHei UI",
+    system-ui,
+    sans-serif;
+  --ios-bg: #f2f2f7;
+  --ios-card: #ffffff;
+  --ios-elevated: #ffffff;
+  --ios-fill: rgba(118, 118, 128, 0.12);
+  --ios-fill-strong: rgba(120, 120, 128, 0.2);
+  --ios-label: #000000;
+  --ios-secondary: rgba(60, 60, 67, 0.6);
+  --ios-tertiary: rgba(60, 60, 67, 0.3);
+  --ios-separator: rgba(60, 60, 67, 0.2);
+  --ios-tint: #007aff;
+  --ios-green: #34c759;
+  --ios-red: #ff3b30;
+  --ios-orange: #ff9500;
+  --ios-material: rgba(246, 246, 248, 0.86);
+  --ios-selection: rgba(0, 122, 255, 0.12);
+  --ios-selection-strong: #007aff;
+  --ios-thumb: #ffffff;
+  --ios-radius: 12px;
+  --ios-radius-small: 10px;
+  --ios-shadow: 0 12px 32px rgba(0, 0, 0, 0.14), 0 1px 3px rgba(0, 0, 0, 0.08);
+  color-scheme: light;
+}
+
+:root {
+  --ui-scale: 1;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  letter-spacing: -0.01em;
+  color: var(--ios-label);
+  background: var(--ios-bg);
+  color-scheme: light;
+  -webkit-font-smoothing: antialiased;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]),
+  [data-theme="system"] {
+    --ios-bg: #000000;
+    --ios-card: #1c1c1e;
+    --ios-elevated: #2c2c2e;
+    --ios-fill: rgba(118, 118, 128, 0.24);
+    --ios-fill-strong: rgba(120, 120, 128, 0.36);
+    --ios-label: #ffffff;
+    --ios-secondary: rgba(235, 235, 245, 0.6);
+    --ios-tertiary: rgba(235, 235, 245, 0.3);
+    --ios-separator: rgba(84, 84, 88, 0.6);
+    --ios-tint: #0a84ff;
+    --ios-green: #30d158;
+    --ios-red: #ff453a;
+    --ios-orange: #ff9f0a;
+    --ios-material: rgba(28, 28, 30, 0.88);
+    --ios-selection: rgba(10, 132, 255, 0.24);
+    --ios-selection-strong: #0a84ff;
+    --ios-thumb: #ffffff;
+    --ios-shadow: 0 12px 32px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.4);
+    color-scheme: dark;
+  }
+}
+
+[data-theme="dark"] {
+  --ios-bg: #000000;
+  --ios-card: #1c1c1e;
+  --ios-elevated: #2c2c2e;
+  --ios-fill: rgba(118, 118, 128, 0.24);
+  --ios-fill-strong: rgba(120, 120, 128, 0.36);
+  --ios-label: #ffffff;
+  --ios-secondary: rgba(235, 235, 245, 0.6);
+  --ios-tertiary: rgba(235, 235, 245, 0.3);
+  --ios-separator: rgba(84, 84, 88, 0.6);
+  --ios-tint: #0a84ff;
+  --ios-green: #30d158;
+  --ios-red: #ff453a;
+  --ios-orange: #ff9f0a;
+  --ios-material: rgba(28, 28, 30, 0.88);
+  --ios-selection: rgba(10, 132, 255, 0.24);
+  --ios-selection-strong: #0a84ff;
+  --ios-thumb: #ffffff;
+  --ios-shadow: 0 12px 32px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.4);
+  color-scheme: dark;
+}
+
+html {
+  zoom: var(--ui-scale);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  background: var(--ios-bg);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ios-tint);
+  outline-offset: 1px;
+}
+
+/* ---------- Shared iOS controls ---------- */
+
+/* Toggle switch: <input type="checkbox" role="switch" class="ios-switch"> */
+.ios-switch {
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 51px;
+  height: 31px;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--ios-fill-strong);
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.ios-switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  background: var(--ios-thumb);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.15), 0 3px 1px rgba(0, 0, 0, 0.06);
+  transition: transform 0.2s ease;
+}
+
+.ios-switch:checked {
+  background: var(--ios-green);
+}
+
+.ios-switch:checked::after {
+  transform: translateX(20px);
+}
+
+.ios-switch:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* Segmented control: <div class="ios-segmented"><button aria-pressed> */
+.ios-segmented {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--ios-fill);
+  gap: 2px;
+}
+
+.ios-segmented button {
+  min-width: 64px;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.ios-segmented button[aria-pressed="true"] {
+  background: var(--ios-elevated);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12), 0 3px 1px rgba(0, 0, 0, 0.04);
+}
+
+.ios-segmented button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* Slider */
+.ios-slider {
+  appearance: none;
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(
+    to right,
+    var(--ios-tint) 0 var(--fill, 50%),
+    var(--ios-fill-strong) var(--fill, 50%) 100%
+  );
+  cursor: pointer;
+}
+
+.ios-slider:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.ios-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--ios-thumb);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.15), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
+}
+
+/* Buttons */
+.ios-button {
+  border: 0;
+  border-radius: var(--ios-radius-small);
+  padding: 7px 14px;
+  background: var(--ios-fill);
+  color: var(--ios-tint);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.ios-button-primary {
+  background: var(--ios-tint);
+  color: #ffffff;
+}
+
+.ios-button-plain {
+  border: 0;
+  padding: 4px 6px;
+  background: transparent;
+  color: var(--ios-tint);
+  cursor: pointer;
+}
+
+.ios-button:disabled,
+.ios-button-plain:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* Search field */
+.ios-search-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: var(--ios-radius-small);
+  background: var(--ios-fill);
+  color: var(--ios-secondary);
+}
+
+.ios-search-field input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ios-label);
+  font-size: 17px;
+}
+
+.ios-search-field input::placeholder {
+  color: var(--ios-secondary);
+}

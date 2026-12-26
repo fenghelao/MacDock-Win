@@ -16,11 +16,10 @@ service remembers the switch across restarts and returns control to the motherbo
 
 ## Build the installer
 
-Use the Windows x64 MSVC Rust toolchain and install the repository dependencies with `npm ci`. Stage an authorized x64
-ListRun build and its license. The staging script stores the files in a Git-ignored resource directory.
+Use the Windows x64 MSVC Rust toolchain and install the repository dependencies with `npm ci`. ListRun is built directly
+from the workspace source under `crates/listrun/` by `scripts/build-preview.ps1`.
 
 ```powershell
-npx tsx scripts/prepare-listrun.ts 'C:\path\to\listrun.exe' 'C:\path\to\LICENSE'
 powershell -NoProfile -File .\scripts\build-preview.ps1
 ```
 

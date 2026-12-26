@@ -1,0 +1,161 @@
+.popup {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--ios-material);
+  backdrop-filter: saturate(180%) blur(20px);
+  color: var(--ios-label);
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 12px 8px;
+  border-bottom: 0.5px solid var(--ios-separator);
+}
+
+.location {
+  overflow: hidden;
+  padding: 0 4px;
+  color: var(--ios-secondary);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.indexProgress {
+  padding: 8px 16px 4px;
+  flex: none;
+}
+
+.notice,
+.warning {
+  margin: 8px 12px 0;
+  padding: 8px 12px;
+  border-radius: var(--ios-radius-small);
+  background: var(--ios-fill);
+  color: var(--ios-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.warning {
+  background: rgba(255, 149, 0, 0.16);
+  color: var(--ios-label);
+}
+
+.list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 12px 8px;
+}
+
+.sectionTitle {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 10px 4px 6px;
+  color: var(--ios-secondary);
+  font-size: 12px;
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.count {
+  font-variant-numeric: tabular-nums;
+}
+
+.card {
+  overflow: hidden;
+  border-radius: var(--ios-radius);
+  background: var(--ios-card);
+}
+
+.row,
+.selected {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 12px;
+  cursor: default;
+}
+
+.row + .row::before,
+.row + .selected::before,
+.selected + .row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 42px;
+  border-top: 0.5px solid var(--ios-separator);
+}
+
+.selected {
+  background: var(--ios-selection-strong);
+  color: #ffffff;
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name,
+.detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name {
+  font-size: 15px;
+}
+
+.name mark {
+  background: transparent;
+  color: inherit;
+  font-weight: 600;
+}
+
+.detail {
+  color: var(--ios-secondary);
+  font-size: 12px;
+}
+
+.selected .detail {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.empty,
+.more {
+  margin: 0;
+  padding: 12px;
+  color: var(--ios-secondary);
+  font-size: 13px;
+}
+
+.more {
+  border-top: 0.5px solid var(--ios-separator);
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  padding: 8px 14px;
+  border-top: 0.5px solid var(--ios-separator);
+  color: var(--ios-secondary);
+  font-size: 11px;
+}

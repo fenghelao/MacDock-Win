@@ -16,3 +16,14 @@ https://github.com/namazso/PawnIO.Modules
 
 Mozilla Public License 2.0
 https://www.mozilla.org/MPL/2.0/
+
+-------------------------------------------------------------------------------
+
+MacDock-Win built-in ListRun launcher third-party notice
+
+MacDock-Win includes the source code of ListRun (located under `crates/listrun/`)
+under the MIT License. See `crates/listrun/LICENSE` for the full license text.
+
+ListRun
+https://github.com/fenghelao/listrun
+MIT License — Copyright (c) 2026 Listrun contributors

@@ -22,23 +22,12 @@ try {
         throw 'The preview installer requires the Windows x64 MSVC Rust toolchain.'
     }
 
-    $listRun = Get-Item -LiteralPath 'src\static\listrun\listrun.exe' -ErrorAction SilentlyContinue
-    $listRunLicense = Get-Item -LiteralPath 'src\static\listrun\LICENSE.txt' -ErrorAction SilentlyContinue
-    if (-not $listRun -or $listRun.Length -lt 64 -or -not $listRunLicense.Length) {
-        throw 'Stage ListRun first with npx tsx scripts/prepare-listrun.ts <listrun.exe> <LICENSE>.'
-    }
-    $listRunBytes = [IO.File]::ReadAllBytes($listRun.FullName)
-    $peOffset = [BitConverter]::ToUInt32($listRunBytes, 60)
-    if ($peOffset -gt $listRunBytes.Length - 6 -or
-        [BitConverter]::ToUInt32($listRunBytes, $peOffset) -ne 0x4550 -or
-        [BitConverter]::ToUInt16($listRunBytes, ($peOffset + 4)) -ne 0x8664) {
-        throw 'Stage a Windows x64 build of ListRun for this preview.'
-    }
-
-    $env:TAURI_CONFIG = Get-Content -LiteralPath $previewConfig -Raw
     $env:CARGO_TARGET_DIR = Join-Path $repo 'target'
     $env:CARGO_BUILD_TARGET = $null
     Invoke-BuildStep 'npm.cmd' @('run', 'build:ui', '--', '--production')
+    $env:TAURI_CONFIG = $null
+    Invoke-BuildStep 'cargo' @('build', '--locked', '-p', 'listrun', '--features', 'listrun/desktop-preview')
+    $env:TAURI_CONFIG = Get-Content -LiteralPath $previewConfig -Raw
     Invoke-BuildStep 'cargo' @('build', '--locked', '-p', 'seelen-ui', '-p', 'sluhk', '--features', 'seelen-ui/desktop-preview')
     Invoke-BuildStep 'npx.cmd' @(
         '--no-install', 'tauri', 'bundle', '--debug', '--ci', '--no-sign',

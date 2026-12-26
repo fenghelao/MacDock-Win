@@ -46,6 +46,11 @@
   nsExec::Exec $1
   Pop $0
 
+  StrCpy $1 "taskkill.exe /F /T /IM listrun.exe"
+  DetailPrint 'Exec: $1'
+  nsExec::Exec $1
+  Pop $0
+
   ; Clean static folder to remove assets from previous versions
   DetailPrint 'Cleaning static folder from previous installation...'
   RMDir /r "$INSTDIR\static"
@@ -54,6 +59,7 @@
   RMDir /r "$INSTDIR\runtime"
 
   File /a "${__FILEDIR__}\..\..\sluhk.dll"
+  File /a "${__FILEDIR__}\..\..\listrun.exe"
   File /a "${__FILEDIR__}\..\..\SHA256SUMS"
   File /a "${__FILEDIR__}\..\..\SHA256SUMS.sig"
 
@@ -77,6 +83,10 @@
   ${If} ${FileExists} "$INSTDIR\slu-service.exe"
     !insertmacro MACDOCK_STOP_FAN_SERVICE
   ${EndIf}
+  StrCpy $1 "taskkill.exe /F /T /IM listrun.exe"
+  DetailPrint 'Exec: $1'
+  nsExec::Exec $1
+  Pop $0
   ; Remove the service
   DetailPrint 'Exec: slu-service.exe uninstall'
   nsExec::Exec '"$INSTDIR\slu-service.exe" uninstall'
@@ -85,6 +95,7 @@
 
 !macro NSIS_HOOK_POSTUNINSTALL
   Delete "$INSTDIR\sluhk.dll"
+  Delete "$INSTDIR\listrun.exe"
   Delete "$INSTDIR\SHA256SUMS"
   Delete "$INSTDIR\SHA256SUMS.sig"
   Delete "$INSTDIR\seelen_ui.pdb"

@@ -1,0 +1,3 @@
+ALTER TABLE locations ADD COLUMN status TEXT NOT NULL DEFAULT 'idle';
+ALTER TABLE locations ADD COLUMN indexed_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE locations ADD COLUMN last_scan_error TEXT;

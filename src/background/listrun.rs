@@ -88,11 +88,16 @@ impl crate::tauri_handlers::Handlers {
 }
 
 fn bundled_executable() -> PathBuf {
-    SEELEN_COMMON
-        .app_resource_dir()
-        .join("static")
-        .join("listrun")
-        .join(EXECUTABLE_NAME)
+    if let Some(dir) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(Path::to_path_buf))
+    {
+        let sibling = dir.join(EXECUTABLE_NAME);
+        if sibling.is_file() {
+            return sibling;
+        }
+    }
+    SEELEN_COMMON.app_resource_dir().join(EXECUTABLE_NAME)
 }
 
 fn launch_if_needed(path: &Path) -> Result<()> {

@@ -1,0 +1,51 @@
+# Listrun file-dialog compatibility rules (built-in defaults).
+#
+# Users can override or extend these in %LOCALAPPDATA%\Listrun\compat.toml
+# using the same format; that file is reloaded automatically when it changes.
+#
+# Matching: `exe` (process file name, case-insensitive) and `class` (top-level
+# window class) accept `*` wildcards. The most specific matching rule wins
+# (exact exe beats exact class beats wildcards); user rules win ties.
+#
+#   support           "supported" | "unsupported" (unsupported = silent no-op)
+#   anchors           AutomationIds / control ids of the file-name edit, in
+#                     priority order; the first enabled Edit is the fallback
+#   write             "type" (characters posted to the edit like keystrokes)
+#                     | "uia_value" (ValuePattern.SetValue) | "wm_settext".
+#                     Only "type" updates the Vista+ dialog's internal
+#                     file-name model; the other two change the visible text
+#                     only, so a submit would act on the old name. They exist
+#                     for custom dialogs that ignore posted characters.
+#   submit            "enter" (VK_RETURN posted to the file-name edit, like a
+#                     user pressing Enter) | "idok" (WM_COMMAND IDOK).
+#                     Exactly one write method and one submit are used;
+#                     success requires observing the navigation.
+#   restore_file_name put the user's original file name back after navigating
+
+# Common file dialogs: legacy GetOpenFileName (#32770 + SHELLDLL_DefView) and
+# the Vista+ CommonItemDialog (#32770 + DUIViewWndClassName) share this rule.
+# 1148 = cmb13 (open), 1001 = save file-name box, 1152 = edt1 (legacy).
+[[rule]]
+exe = "*"
+class = "#32770"
+support = "supported"
+anchors = ["1148", "1001", "1152"]
+write = "type"
+submit = "enter"
+restore_file_name = true
+
+# Self-drawn toolkits expose no Win32/UIA file-name edit we can drive safely.
+[[rule]]
+exe = "*"
+class = "Qt*QWindowIcon"
+support = "unsupported"
+
+[[rule]]
+exe = "*"
+class = "gdkWindowToplevel"
+support = "unsupported"
+
+[[rule]]
+exe = "*"
+class = "GLFW30"
+support = "unsupported"
