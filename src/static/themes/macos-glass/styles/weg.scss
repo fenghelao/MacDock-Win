@@ -132,4 +132,26 @@
       filter: brightness(0.88);
     }
   }
+
+  .weg-items .weg-item[data-launching] {
+    overflow: visible;
+
+    > :is(.weg-item-icon, .weg-item-canvas) {
+      // Uses CSS `translate` so the bounce composes cleanly with magnification's `transform`.
+      animation: weg-launch-bounce 600ms 3;
+    }
+  }
+}
+
+@keyframes weg-launch-bounce {
+  0%,
+  100% {
+    translate: 0 0;
+    animation-timing-function: cubic-bezier(0.28, 0.84, 0.42, 1);
+  }
+  45% {
+    translate: calc(var(--config-item-size) * 0.36 * var(--weg-icon-lift-x, 0))
+      calc(var(--config-item-size) * 0.36 * var(--weg-icon-lift-y, 0));
+    animation-timing-function: cubic-bezier(0.55, 0.06, 0.68, 0.19);
+  }
 }

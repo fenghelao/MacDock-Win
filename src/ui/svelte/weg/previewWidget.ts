@@ -1,5 +1,6 @@
 import { invoke, SeelenCommand, Widget } from "@seelen-ui/lib";
 import { Alignment, SeelenWegSide, TriggerSource, type UserAppWindow, type WidgetId } from "@seelen-ui/lib/types";
+import { computePreviewPlacement } from "./previewPlacement.ts";
 import { settingsState } from "./state/settings.svelte.ts";
 
 /** Hover time on a dock item before its preview opens. */
@@ -36,43 +37,37 @@ export async function triggerPreviewWidget(
 
   const origin = await Widget.self.window.outerPosition();
   if (!itemEl.isConnected || (hover && !itemEl.matches(":hover"))) return;
-  const elRect = itemEl.getBoundingClientRect();
+  const itemRect = itemEl.getBoundingClientRect();
+  const iconRect = itemEl.querySelector<HTMLElement>(".weg-item-icon, .weg-item-canvas")?.getBoundingClientRect();
+  const taskbarRect = itemEl.closest<HTMLElement>(".taskbar")?.getBoundingClientRect();
 
-  const toPhysical = (n: number) => Math.round(n * globalThis.devicePixelRatio);
-  const viewRect = {
-    left: origin.x + toPhysical(elRect.left),
-    top: origin.y + toPhysical(elRect.top),
-    right: origin.x + toPhysical(elRect.right),
-    bottom: origin.y + toPhysical(elRect.bottom),
-  };
+  const { desiredPosition, anchorRect } = computePreviewPlacement({
+    origin,
+    dpr: globalThis.devicePixelRatio,
+    dockSide,
+    itemRect,
+    iconRect,
+    taskbarRect,
+    gapCssPx: 6,
+  });
 
-  let x: number;
-  let y: number;
   let alignX: Alignment;
   let alignY: Alignment;
 
   switch (dockSide) {
     case SeelenWegSide.Bottom:
-      x = Math.round((viewRect.left + viewRect.right) / 2);
-      y = viewRect.top;
       alignX = Alignment.Center;
       alignY = Alignment.End;
       break;
     case SeelenWegSide.Top:
-      x = Math.round((viewRect.left + viewRect.right) / 2);
-      y = viewRect.bottom;
       alignX = Alignment.Center;
       alignY = Alignment.Start;
       break;
     case SeelenWegSide.Left:
-      x = viewRect.right;
-      y = Math.round((viewRect.top + viewRect.bottom) / 2);
       alignX = Alignment.Start;
       alignY = Alignment.Center;
       break;
     case SeelenWegSide.Right:
-      x = viewRect.left;
-      y = Math.round((viewRect.top + viewRect.bottom) / 2);
       alignX = Alignment.End;
       alignY = Alignment.Center;
       break;
@@ -81,11 +76,11 @@ export async function triggerPreviewWidget(
   return invoke(SeelenCommand.TriggerWidget, {
     payload: {
       id: "@seelen/weg-preview" as WidgetId,
-      desiredPosition: { x, y },
+      desiredPosition,
       alignX,
       alignY,
       source: hover ? TriggerSource.Hover : TriggerSource.Click,
-      anchorRect: viewRect,
+      anchorRect,
       customArgs: {
         hwnds: windows.map((w) => w.id),
       },

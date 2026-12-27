@@ -154,20 +154,22 @@ export function getUserApplicationContextMenu(
   return { identifier, items };
 }
 
-export async function openDockItem(item: AppOrFileWegItem) {
+export async function openDockItem(item: AppOrFileWegItem): Promise<boolean> {
   const executable = getDockTrayExecutable(item);
   if (executable) {
     const icons = await invoke(SeelenCommand.GetSystemTrayIcons);
     const icon = findDockTrayIcon(executable, icons);
     if (icon) {
-      return invoke(SeelenCommand.SendSystemTrayIconAction, {
+      await invoke(SeelenCommand.SendSystemTrayIconAction, {
         id: icon.sessionId,
         action: SystrayIconAction.LeftClick,
       });
+      return false;
     }
   }
 
-  return launchItem(item, false);
+  await launchItem(item, false);
+  return true;
 }
 
 export function launchItem(item: AppOrFileWegItem, elevated: boolean) {

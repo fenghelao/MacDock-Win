@@ -37,6 +37,23 @@
 
   let itemEl: HTMLDivElement | null = $state(null);
   let hoverTimer: ReturnType<typeof setTimeout> | undefined;
+  let isLaunching = $state(false);
+  let stopBounceOnLand = false;
+  let launchTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function clearLaunchBounce() {
+    clearTimeout(launchTimer);
+    launchTimer = undefined;
+    isLaunching = false;
+    stopBounceOnLand = false;
+  }
+
+  $effect(() => {
+    if (isLaunching && (windows.length > 0 || runningInBackground)) {
+      stopBounceOnLand = true;
+    }
+  });
+
   function cancelHover() {
     clearTimeout(hoverTimer);
   }
@@ -51,7 +68,10 @@
     cancelHover();
     if (itemEl) onHoverPreviewItemLeave(itemEl);
   }
-  onDestroy(cancelHover);
+  onDestroy(() => {
+    cancelHover();
+    clearLaunchBounce();
+  });
 
   function onClick() {
     cancelHover();
@@ -62,7 +82,17 @@
 
     const win = windows[0];
     if (!win) {
-      openDockItem(item).catch(console.error);
+      const wasStopped = windows.length === 0 && !runningInBackground;
+      openDockItem(item)
+        .then((launched) => {
+          if (launched && wasStopped && windows.length === 0 && !runningInBackground) {
+            clearTimeout(launchTimer);
+            stopBounceOnLand = false;
+            isLaunching = true;
+            launchTimer = setTimeout(clearLaunchBounce, 2200);
+          }
+        })
+        .catch(console.error);
     } else {
       invoke(SeelenCommand.WegToggleWindowState, {
         id: win.id,
@@ -111,6 +141,7 @@
     ? $t("weg.badge_dot", { "0": itemLabel ?? item.displayName })
     : undefined}
     data-magnifiable={itemLabel ? undefined : ""}
+    data-launching={isLaunching ? "" : undefined}
     data-tooltip={windows.length ? undefined : item.displayName}
     data-tooltip-origin-y={settingsState.tooltipOrigin.y}
     data-tooltip-origin-x={settingsState.tooltipOrigin.x}
@@ -119,6 +150,10 @@
     onclick={onClick}
     onauxclick={onAuxClick}
     oncontextmenu={onContextMenu}
+    onanimationiteration={() => {
+      if (stopBounceOnLand) clearLaunchBounce();
+    }}
+    onanimationend={clearLaunchBounce}
     onkeypress={() => {}}
   >
     <FileIcon class="weg-item-icon" path={item.relaunch?.icon || item.path} umid={item.umid} />
