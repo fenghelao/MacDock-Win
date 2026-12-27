@@ -78,30 +78,44 @@ impl NotificationsSystem for WindowsNotifications {
             return Err("Failed to get notification access".into());
         }
 
-        // TODO: this only works on MSIX/APPX/UWP builds so idk how to make it work on win32 apps
-        let cb = on_event.clone();
-        match listener.NotificationChanged(&TypedEventHandler::new(
-            move |_listener: windows_core::Ref<UserNotificationListener>,
-                  args: windows_core::Ref<UserNotificationChangedEventArgs>| {
-                let Some(args) = args.as_ref() else {
-                    return Ok(());
-                };
-                let id = args.UserNotificationId()?;
-                match args.ChangeKind()? {
-                    UserNotificationChangedKind::Added => cb(NotificationsSysEvent::Added { id }),
-                    UserNotificationChangedKind::Removed => {
-                        cb(NotificationsSysEvent::Removed { id })
+        if !crate::platform::info::is_running_as_appx() {
+            log::debug!(
+                "WinRT NotificationChanged requires package identity; using notification polling"
+            );
+            self.polling = Some(spawn_polling(on_event.clone())?);
+        } else {
+            let cb = on_event.clone();
+            match listener.NotificationChanged(&TypedEventHandler::new(
+                move |_listener: windows_core::Ref<UserNotificationListener>,
+                      args: windows_core::Ref<UserNotificationChangedEventArgs>| {
+                    let Some(args) = args.as_ref() else {
+                        return Ok(());
+                    };
+                    let id = args.UserNotificationId()?;
+                    match args.ChangeKind()? {
+                        UserNotificationChangedKind::Added => {
+                            cb(NotificationsSysEvent::Added { id })
+                        }
+                        UserNotificationChangedKind::Removed => {
+                            cb(NotificationsSysEvent::Removed { id })
+                        }
+                        _ => {}
                     }
-                    _ => {}
+                    Ok(())
+                },
+            )) {
+                Ok(token) => self.changed_token = Some(token),
+                Err(error) => {
+                    if error.code() == windows_core::HRESULT(0x80070490u32 as i32) {
+                        log::debug!(
+                            "WinRT notification change handler unavailable ({error}); using polling"
+                        );
+                    } else {
+                        log::warn!("Failed to register winrt notification change handler: {error}");
+                    }
+                    // instead we poll the notifications
+                    self.polling = Some(spawn_polling(on_event.clone())?);
                 }
-                Ok(())
-            },
-        )) {
-            Ok(token) => self.changed_token = Some(token),
-            Err(error) => {
-                log::warn!("Failed to register winrt notification change handler: {error}");
-                // instead we poll the notifications
-                self.polling = Some(spawn_polling(on_event.clone())?);
             }
         }
 

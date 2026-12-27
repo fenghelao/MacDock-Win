@@ -1,5 +1,5 @@
 [profile.dev]
-debug = "full"
+debug = "line-tables-only"
 strip = false
 opt-level = 0
 incremental = true
