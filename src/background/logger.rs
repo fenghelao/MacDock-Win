@@ -20,6 +20,25 @@ fn format_now() -> String {
         .unwrap_or_else(|_| "?time?".to_owned())
 }
 
+fn default_log_level() -> log::LevelFilter {
+    if let Ok(value) = std::env::var("SEELEN_LOG").or_else(|_| std::env::var("RUST_LOG")) {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "trace" => return log::LevelFilter::Trace,
+            "debug" => return log::LevelFilter::Debug,
+            "info" => return log::LevelFilter::Info,
+            "warn" | "warning" => return log::LevelFilter::Warn,
+            "error" => return log::LevelFilter::Error,
+            "off" => return log::LevelFilter::Off,
+            _ => {}
+        }
+    }
+    if cfg!(all(debug_assertions, not(feature = "desktop-preview"))) {
+        log::LevelFilter::Debug
+    } else {
+        log::LevelFilter::Info
+    }
+}
+
 impl SeelenLogger {
     const MAX_LOG_SIZE: u64 = 5 * 1024 * 1024; // 5MB
 
@@ -48,8 +67,15 @@ impl SeelenLogger {
             })
             .chain(fern::log_file(log_path)?);
 
+        let level = default_log_level();
+        let ipc_level = if level == log::LevelFilter::Trace {
+            log::LevelFilter::Trace
+        } else {
+            level.min(log::LevelFilter::Info)
+        };
         let dispatch = fern::Dispatch::new()
-            .level(log::LevelFilter::Trace)
+            .level(level)
+            .level_for("slu_ipc", ipc_level)
             .level_for("tao", log::LevelFilter::Error)
             .level_for("os_info", log::LevelFilter::Error)
             .level_for("notify", log::LevelFilter::Error)

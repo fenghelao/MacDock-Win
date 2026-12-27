@@ -200,7 +200,9 @@ pub fn apply_configs(icons: &mut [SysTrayIcon], configs: &[TrayIconConfig]) {
         .collect();
 
     for icon in icons.iter_mut() {
-        icon.key = TrayIconConfig::key_of(icon);
+        if icon.key.is_none() {
+            icon.key = TrayIconConfig::key_of(icon);
+        }
         icon.is_promoted = icon
             .key
             .as_deref()

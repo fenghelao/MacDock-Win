@@ -234,6 +234,10 @@ impl TrayState {
             icon.guid = Some(guid);
         }
 
+        if icon_data.uid.is_some() || icon_data.guid.is_some() {
+            icon.key = crate::system_modules::system_tray::domain::TrayIconConfig::key_of(&icon);
+        }
+
         if let Some(tooltip) = &icon_data.tooltip {
             icon.tooltip = tooltip.clone();
         }
@@ -294,6 +298,7 @@ impl TrayState {
             is_visible: icon_data.is_visible.unwrap_or(true),
             is_promoted: false,
         };
+        icon.key = crate::system_modules::system_tray::domain::TrayIconConfig::key_of(&icon);
 
         apply_icon_frame(&mut icon, icon_data.icon_handle, |icon, handle| {
             self.icon_image(icon, handle)

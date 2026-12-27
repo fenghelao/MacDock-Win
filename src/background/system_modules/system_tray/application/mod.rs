@@ -2,7 +2,10 @@ mod storage;
 #[cfg(windows)]
 mod windows;
 
-use std::sync::LazyLock;
+use std::{
+    sync::LazyLock,
+    time::{Duration, Instant},
+};
 
 use seelen_core::system_state::{SysTrayIcon, SystrayIconAction};
 use slu_ipc::messages::Win32TrayEvent;
@@ -26,6 +29,8 @@ pub struct SystemTrayManager {
     platform: Platform,
     /// User settings of the icons, in display order.
     configs: TracedMutex<Vec<TrayIconConfig>>,
+    /// Throttles expensive Win32 `IsWindow` / PID pruning during rapid tray blinking.
+    last_pruned: TracedMutex<Option<Instant>>,
 }
 
 event_manager!(SystemTrayManager, SystemTrayEvent);
@@ -44,6 +49,7 @@ impl SystemTrayManager {
         Self {
             platform: Platform::create(),
             configs: TracedMutex::new(Vec::new()),
+            last_pruned: TracedMutex::new(None),
         }
     }
 
@@ -85,7 +91,15 @@ impl SystemTrayManager {
 
     /// Icons in display order with their settings applied, without the ones of dead apps.
     pub fn icons(&self) -> Vec<SysTrayIcon> {
-        if self.platform.prune_dead_icons() {
+        let should_prune = {
+            let mut last_pruned = self.last_pruned.lock();
+            let due = last_pruned.is_none_or(|instant| instant.elapsed() >= Duration::from_secs(2));
+            if due {
+                *last_pruned = Some(Instant::now());
+            }
+            due
+        };
+        if should_prune && self.platform.prune_dead_icons() {
             // keep every other tray consumer in sync, not only this caller
             Self::send(SystemTrayEvent::Changed);
         }

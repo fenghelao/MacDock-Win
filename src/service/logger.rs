@@ -1,7 +1,27 @@
 use std::sync::LazyLock;
 
 use crate::{error::Result, platform};
+#[cfg(all(debug_assertions, not(feature = "desktop-preview")))]
 use owo_colors::OwoColorize;
+
+fn default_log_level() -> log::LevelFilter {
+    if let Ok(value) = std::env::var("SEELEN_LOG").or_else(|_| std::env::var("RUST_LOG")) {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "trace" => return log::LevelFilter::Trace,
+            "debug" => return log::LevelFilter::Debug,
+            "info" => return log::LevelFilter::Info,
+            "warn" | "warning" => return log::LevelFilter::Warn,
+            "error" => return log::LevelFilter::Error,
+            "off" => return log::LevelFilter::Off,
+            _ => {}
+        }
+    }
+    if cfg!(all(debug_assertions, not(feature = "desktop-preview"))) {
+        log::LevelFilter::Debug
+    } else {
+        log::LevelFilter::Info
+    }
+}
 
 pub struct SluServiceLogger {}
 
@@ -82,11 +102,18 @@ impl SluServiceLogger {
             })
             .chain(fern::log_file(log_path)?);
 
+        let level = default_log_level();
+        let ipc_level = if level == log::LevelFilter::Trace {
+            log::LevelFilter::Trace
+        } else {
+            level.min(log::LevelFilter::Info)
+        };
         let dispatch = fern::Dispatch::new()
-            .level(log::LevelFilter::Trace)
+            .level(level)
+            .level_for("slu_ipc", ipc_level)
             .chain(file_dispatch);
 
-        #[cfg(debug_assertions)]
+        #[cfg(all(debug_assertions, not(feature = "desktop-preview")))]
         let dispatch = dispatch.chain(
             fern::Dispatch::new()
                 .format(|out, message, record| {
