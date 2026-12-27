@@ -72,3 +72,20 @@ export function isDockTrayRunning(item: DockAppIdentity, icons: readonly TrayIco
   const executable = getDockTrayExecutable(item);
   return executable !== undefined && findMatchingTrayIcon(executable, icons.filter(hasVisibleOwner)) !== undefined;
 }
+
+export function isDockTrayFlashing(
+  item: DockAppIdentity,
+  icons: readonly TrayIcon[],
+  flashingSessionIds: ReadonlySet<string>,
+): boolean {
+  if (flashingSessionIds.size === 0) return false;
+  const executable = getDockTrayExecutable(item);
+  if (!executable) return false;
+  const candidates = new Set([executable, ...getDockRuntimePaths(executable)]);
+  return icons.some(
+    (icon) =>
+      hasVisibleOwner(icon) &&
+      flashingSessionIds.has(icon.sessionId) &&
+      candidates.has(normalizeWindowsPath(icon.executablePath)),
+  );
+}

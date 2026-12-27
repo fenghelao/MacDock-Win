@@ -18,19 +18,22 @@
     windows: UserAppWindow[];
     badgeWindows?: UserAppWindow[];
     runningInBackground?: boolean;
+    trayFlashing?: boolean;
   }
 
-  let { item, windows, badgeWindows, runningInBackground = false }: Props = $props();
+  let { item, windows, badgeWindows, runningInBackground = false, trayFlashing = false }: Props = $props();
 
   const settings = $derived(settingsState.value as any);
 
-  const badge = $derived(getBadge(item, badgeWindows ?? windows));
+  const badge = $derived(getBadge(item, badgeWindows ?? windows, trayFlashing));
 
   const itemLabel = $derived(
     settings?.showWindowTitle && windows.length ? windows[0]!.title : null,
   );
   const isFocused = $derived(windows.some((w) => w.id === focused.value?.id));
-  const isFlashing = $derived(windows.some((w) => w.attention === WindowAttention.Flashing));
+  const isFlashing = $derived(
+    trayFlashing || windows.some((w) => w.attention === WindowAttention.Flashing),
+  );
   const needsAttention = $derived(
     isFlashing || windows.some((w) => w.attention === WindowAttention.Highlighted),
   );
@@ -40,6 +43,9 @@
   let isLaunching = $state(false);
   let stopBounceOnLand = false;
   let launchTimer: ReturnType<typeof setTimeout> | undefined;
+  let isAttentionBouncing = $state(false);
+  let wasFlashing = false;
+  let attentionTimer: ReturnType<typeof setTimeout> | undefined;
 
   function clearLaunchBounce() {
     clearTimeout(launchTimer);
@@ -48,10 +54,27 @@
     stopBounceOnLand = false;
   }
 
+  function clearAttentionBounce() {
+    clearTimeout(attentionTimer);
+    attentionTimer = undefined;
+    isAttentionBouncing = false;
+  }
+
   $effect(() => {
     if (isLaunching && (windows.length > 0 || runningInBackground)) {
       stopBounceOnLand = true;
     }
+  });
+
+  $effect(() => {
+    if (isFlashing && !wasFlashing && !isFocused && !isLaunching) {
+      clearTimeout(attentionTimer);
+      isAttentionBouncing = true;
+      attentionTimer = setTimeout(clearAttentionBounce, 1600);
+    } else if ((isFocused || !needsAttention) && isAttentionBouncing) {
+      clearAttentionBounce();
+    }
+    wasFlashing = isFlashing;
   });
 
   function cancelHover() {
@@ -71,6 +94,7 @@
   onDestroy(() => {
     cancelHover();
     clearLaunchBounce();
+    clearAttentionBounce();
   });
 
   function onClick() {
@@ -142,6 +166,7 @@
     : undefined}
     data-magnifiable={itemLabel ? undefined : ""}
     data-launching={isLaunching ? "" : undefined}
+    data-attention-bounce={isAttentionBouncing && !isLaunching ? "" : undefined}
     data-tooltip={windows.length ? undefined : item.displayName}
     data-tooltip-origin-y={settingsState.tooltipOrigin.y}
     data-tooltip-origin-x={settingsState.tooltipOrigin.x}
@@ -150,10 +175,13 @@
     onclick={onClick}
     onauxclick={onAuxClick}
     oncontextmenu={onContextMenu}
-    onanimationiteration={() => {
-      if (stopBounceOnLand) clearLaunchBounce();
+    onanimationiteration={(e) => {
+      if (e.animationName === "weg-launch-bounce" && stopBounceOnLand) clearLaunchBounce();
     }}
-    onanimationend={clearLaunchBounce}
+    onanimationend={(e) => {
+      if (e.animationName === "weg-attention-bounce") clearAttentionBounce();
+      else clearLaunchBounce();
+    }}
     onkeypress={() => {}}
   >
     <FileIcon class="weg-item-icon" path={item.relaunch?.icon || item.path} umid={item.umid} />

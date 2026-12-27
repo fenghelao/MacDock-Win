@@ -17,6 +17,7 @@
   const runningInBackground = $derived(
     windows.length === 0 && (dockTrayState.isRunning(item) || allWindows.length > 0),
   );
+  const trayFlashing = $derived(dockTrayState.isFlashing(item));
   const settings = $derived(settingsState.value as any);
   const showAsSeparatedItems = $derived(settings?.splitWindows);
 </script>
@@ -27,9 +28,9 @@
     style="display: flex; align-items: center; gap: {settings?.spaceBetweenItems ?? 0}px"
   >
     {#each windows as win (win.id)}
-      <UserApplicationItem {item} windows={[win]} />
+      <UserApplicationItem {item} windows={[win]} {trayFlashing} />
     {/each}
   </div>
 {:else}
-  <UserApplicationItem {item} {windows} badgeWindows={allWindows} {runningInBackground} />
+  <UserApplicationItem {item} {windows} badgeWindows={allWindows} {runningInBackground} {trayFlashing} />
 {/if}

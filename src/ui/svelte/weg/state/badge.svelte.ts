@@ -57,8 +57,12 @@ type Badge =
   | { type: "icon"; name: IconName }
   | { type: "image"; src: string };
 
-export function getBadge(item: AppOrFileWegItem, windows: UserAppWindow[]): Badge | null {
-  const badge = selectDockBadge(item.umid, windows, notificationsLoaded ? notifications.value : []);
+export function getBadge(
+  item: AppOrFileWegItem,
+  windows: UserAppWindow[],
+  trayAttention = false,
+): Badge | null {
+  const badge = selectDockBadge(item.umid, windows, notificationsLoaded ? notifications.value : [], trayAttention);
   if (badge?.type === "glyph") {
     const iconName = getGlyphIconName(badge.glyph);
     if (iconName) {

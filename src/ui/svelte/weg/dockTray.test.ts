@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createDockWindowMatcher, findDockTrayIcon, getDockTrayExecutable, isDockTrayRunning } from "./dockTray.ts";
+import {
+  createDockWindowMatcher,
+  findDockTrayIcon,
+  getDockTrayExecutable,
+  isDockTrayFlashing,
+  isDockTrayRunning,
+} from "./dockTray.ts";
 
 const installedPath = "D:\\Program Files\\Vendor\\Example\\Example.exe";
 const pin = { path: installedPath, umid: null, relaunch: null };
@@ -105,4 +111,18 @@ test("executable aliases respect explicit app IDs and arguments while exact wind
   const matchArgs = createDockWindowMatcher({ ...pin, path: "C:\\Shortcuts\\Example.lnk", relaunch });
   assert.equal(matchArgs(runtime), false);
   assert.equal(matchArgs({ ...runtime, process: { path: installedPath } }), true);
+});
+
+test("isDockTrayFlashing matches direct, app-subdir, and secondary tray icons", () => {
+  const runtime = {
+    ...icon,
+    sessionId: "runtime_1",
+    executablePath: "D:\\Program Files\\Vendor\\Example\\app\\Example.exe",
+  };
+  const other = { ...icon, sessionId: "other_2", executablePath: "C:\\Other\\App.exe" };
+  assert.equal(isDockTrayFlashing(pin, [icon, runtime, other], new Set()), false);
+  assert.equal(isDockTrayFlashing(pin, [icon, runtime, other], new Set(["other_2"])), false);
+  assert.equal(isDockTrayFlashing(pin, [icon, runtime, other], new Set(["runtime_1"])), true);
+  assert.equal(isDockTrayFlashing(pin, [icon, runtime, other], new Set([icon.sessionId])), true);
+  assert.equal(isDockTrayFlashing(pin, [{ ...runtime, isVisible: false }], new Set(["runtime_1"])), false);
 });

@@ -16,6 +16,7 @@ export function selectDockBadge(
   itemUmid: string | null,
   windows: readonly BadgeWindow[],
   notifications: readonly Notification[],
+  trayAttention = false,
 ): DockBadge | null {
   const appIds = new Set<string>();
   if (itemUmid) appIds.add(itemUmid);
@@ -23,7 +24,7 @@ export function selectDockBadge(
   let glyph: BadgeGlyph | undefined;
   let overlay: BadgeWindow | undefined;
   let lastForegroundAt = 0;
-  let needsAttention = false;
+  let needsAttention = trayAttention;
 
   for (const window of windows) {
     if (window.umid) appIds.add(window.umid);

@@ -43,3 +43,8 @@ test("uses only matching toasts newer than the last foreground time as a generic
   assert.equal(selectDockBadge(null, [{ ...window, lastForegroundAt: 200 }], [toast]), null);
   assert.equal(selectDockBadge(null, [], [{ appUmid: "", date: 200 }, toast]), null);
 });
+
+test("shows a dot for tray-only attention while still preferring numeric counts", () => {
+  assert.deepEqual(selectDockBadge(null, [], [], true), { type: "dot" });
+  assert.deepEqual(selectDockBadge(null, [{ ...window, badgeValue: 7 }], [], true), { type: "count", count: 7 });
+});

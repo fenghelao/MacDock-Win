@@ -54,6 +54,40 @@
   .weg-item-indicator {
     box-shadow: 0 0 4px oklch(from var(--slu-std-fg-color) l c h / 0.45);
   }
+
+  // Native macOS uses a crisp badge + brief bounce instead of a flashing tile backdrop.
+  .weg-item-attention-indicator {
+    display: none;
+    animation: none;
+  }
+}
+
+.weg-item-overlay .weg-item-badge {
+  top: 2px;
+  right: 2px;
+  translate: 22% -22%;
+
+  &[data-kind="count"],
+  &[data-kind="dot"] {
+    background-color: var(--color-fixed-red-400);
+    color: var(--color-fixed-gray-25);
+    box-shadow: inset 0 1px 0 oklch(from var(--color-fixed-gray-25) l c h / 0.28), 0 2px 5px oklch(0 0 0 / 0.34);
+  }
+
+  &[data-kind="count"] {
+    height: 18px;
+    min-width: 18px;
+    padding-inline: 5px;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  &[data-kind="dot"] {
+    height: 10px;
+    min-width: 10px;
+    box-shadow: 0 0 0 1.5px oklch(from var(--slu-std-bg-color) l c h / 0.86), 0 2px 4px oklch(0 0 0 / 0.3);
+  }
 }
 
 .taskbar {
@@ -141,6 +175,15 @@
       animation: weg-launch-bounce 600ms 3;
     }
   }
+
+  .weg-items .weg-item[data-attention-bounce] {
+    overflow: visible;
+
+    > :is(.weg-item-icon, .weg-item-canvas) {
+      // macOS NSInformationalRequest-style 2-hop attention bounce, then rest with badge visible.
+      animation: weg-attention-bounce 680ms 2;
+    }
+  }
 }
 
 @keyframes weg-launch-bounce {
@@ -152,6 +195,19 @@
   45% {
     translate: calc(var(--config-item-size) * 0.36 * var(--weg-icon-lift-x, 0))
       calc(var(--config-item-size) * 0.36 * var(--weg-icon-lift-y, 0));
+    animation-timing-function: cubic-bezier(0.55, 0.06, 0.68, 0.19);
+  }
+}
+
+@keyframes weg-attention-bounce {
+  0%,
+  100% {
+    translate: 0 0;
+    animation-timing-function: cubic-bezier(0.28, 0.84, 0.42, 1);
+  }
+  42% {
+    translate: calc(var(--config-item-size) * 0.42 * var(--weg-icon-lift-x, 0))
+      calc(var(--config-item-size) * 0.42 * var(--weg-icon-lift-y, 0));
     animation-timing-function: cubic-bezier(0.55, 0.06, 0.68, 0.19);
   }
 }
