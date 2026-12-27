@@ -6,8 +6,8 @@ use std::{
 };
 
 use notify_debouncer_full::{
-    DebounceEventResult, Debouncer, FileIdMap, new_debouncer,
-    notify::{ReadDirectoryChangesWatcher, RecursiveMode},
+    DebounceEventResult, Debouncer, NoCache, new_debouncer_opt,
+    notify::{self, ReadDirectoryChangesWatcher, RecursiveMode},
 };
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
 use seelen_core::system_state::{StartMenuItem, StartMenuLayout, StartMenuLayoutItem};
@@ -31,7 +31,7 @@ use crate::{
 const FILE_WATCHER_DEBOUNCE: Duration = Duration::from_millis(500);
 
 pub struct WindowsStartMenu {
-    file_watcher: Option<Debouncer<ReadDirectoryChangesWatcher, FileIdMap>>,
+    file_watcher: Option<Debouncer<ReadDirectoryChangesWatcher, NoCache>>,
     package_catalog: Option<PackageCatalog>,
     installing_token: Option<i64>,
     uninstalling_token: Option<i64>,
@@ -120,9 +120,9 @@ impl WindowsStartMenu {
     where
         F: Fn(StartMenuSysEvent) + Send + Sync + 'static,
     {
-        let mut debouncer = new_debouncer(
+        let mut debouncer = new_debouncer_opt(
             FILE_WATCHER_DEBOUNCE,
-            None,
+            Some(Duration::from_millis(250)),
             move |result: DebounceEventResult| match result {
                 Ok(events) => {
                     log::debug!(
@@ -135,6 +135,8 @@ impl WindowsStartMenu {
                     log::error!("Start menu file watcher error: {errors:?}");
                 }
             },
+            NoCache,
+            notify::Config::default(),
         )?;
 
         debouncer.watch(common_items_path(), RecursiveMode::Recursive)?;

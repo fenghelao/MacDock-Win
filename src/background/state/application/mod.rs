@@ -10,8 +10,8 @@ pub use weg_items::WEG_ITEMS_MANAGER;
 
 use arc_swap::ArcSwap;
 use notify_debouncer_full::{
-    DebounceEventResult, DebouncedEvent, Debouncer, RecommendedCache, new_debouncer,
-    notify::{RecommendedWatcher, RecursiveMode},
+    DebounceEventResult, DebouncedEvent, Debouncer, NoCache, new_debouncer_opt,
+    notify::{self, RecommendedWatcher, RecursiveMode},
 };
 use seelen_core::{
     resource::{PluginId, ResourceKind, WidgetId},
@@ -61,8 +61,7 @@ pub static FULL_STATE: LazyLock<ArcSwap<AppSettings>> = LazyLock::new(|| {
     })
 });
 
-static USER_RESOURCES_WATCHER: OnceLock<Debouncer<RecommendedWatcher, RecommendedCache>> =
-    OnceLock::new();
+static USER_RESOURCES_WATCHER: OnceLock<Debouncer<RecommendedWatcher, NoCache>> = OnceLock::new();
 
 #[derive(Debug, Clone)]
 pub struct AppSettings {
@@ -196,9 +195,9 @@ impl AppSettings {
 
 pub fn initialize_user_resources_watcher() -> Result<()> {
     log::trace!("Starting Seelen UI Files Watcher");
-    let mut debouncer = new_debouncer(
-        Duration::from_millis(100),
-        None,
+    let mut debouncer = new_debouncer_opt(
+        Duration::from_millis(250),
+        Some(Duration::from_millis(125)),
         |result: DebounceEventResult| match result {
             Ok(events) => {
                 let changed = join_and_filter_debounced_changes(events);
@@ -209,6 +208,8 @@ pub fn initialize_user_resources_watcher() -> Result<()> {
                 .iter()
                 .for_each(|e| log::error!("File Watcher Error: {e:?}")),
         },
+        NoCache,
+        notify::Config::default(),
     )?;
 
     debouncer.watch(SEELEN_COMMON.app_data_dir(), RecursiveMode::Recursive)?;

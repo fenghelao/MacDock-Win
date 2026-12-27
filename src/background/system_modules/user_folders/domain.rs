@@ -1,6 +1,6 @@
 use std::{
     collections::HashSet,
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     sync::LazyLock,
 };
 
@@ -66,6 +66,18 @@ pub fn is_ignored_entry(path: &Path) -> bool {
             ".cache",
             "cache",
             "Cache",
+            // Chat / cloud / remote / AI / temp noise
+            "WeChat Files",
+            "xwechat_files",
+            "WXWork",
+            "Tencent Files",
+            "AweSun Files",
+            "BaiduNetdiskTmp",
+            "Temp",
+            "tmp",
+            ".claude",
+            ".codex",
+            ".gemini",
             // Windows system
             "$RECYCLE.BIN",
             "System Volume Information",
@@ -179,9 +191,122 @@ pub fn is_ignored_file(path: &Path) -> bool {
     let ext = extension.to_string_lossy().to_lowercase();
 
     // Backup files can have numbers in their name (e.g. 1, 2, 3, etc.)
-    if ext.starts_with("bak") || ext.starts_with("backup") {
+    if ext.starts_with("bak")
+        || ext.starts_with("backup")
+        || ext == "wal"
+        || ext == "shm"
+        || ext.ends_with("-wal")
+        || ext.ends_with("-shm")
+        || ext.ends_with("-journal")
+    {
         return true;
     }
 
     IGNORED.contains(ext.as_str())
+}
+
+/// Returns true if a filesystem event path should trigger reloading `folder`.
+/// Filters out entries deeper than `max_scan_depth`, ignored subtrees, and ignored file types.
+pub fn is_relevant_watched_path(base_path: &Path, folder: FolderType, event_path: &Path) -> bool {
+    let Ok(rel) = event_path.strip_prefix(base_path) else {
+        return false;
+    };
+
+    let mut depth = 0usize;
+    for component in rel.components() {
+        if let Component::Normal(os_str) = component {
+            depth += 1;
+            if is_ignored_entry(Path::new(os_str)) {
+                return false;
+            }
+        }
+    }
+
+    if depth == 0 || depth > max_scan_depth(folder) {
+        return false;
+    }
+
+    if event_path.extension().is_some() && !event_path.is_dir() && is_ignored_file(event_path) {
+        return false;
+    }
+
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn filters_watched_paths_by_depth_ignored_dirs_and_noise_files() {
+        let docs = Path::new(r"C:\Users\dev\Documents");
+        let recent = Path::new(r"C:\Users\dev\AppData\Roaming\Microsoft\Windows\Recent");
+
+        assert!(is_relevant_watched_path(
+            docs,
+            FolderType::Documents,
+            &docs.join("report.pdf")
+        ));
+        assert!(is_relevant_watched_path(
+            docs,
+            FolderType::Documents,
+            &docs.join(r"2026\q4\summary.docx")
+        ));
+        assert!(is_relevant_watched_path(
+            recent,
+            FolderType::Recent,
+            &recent.join("note.lnk")
+        ));
+
+        // Too deep for Recent (depth 1) or Documents (depth 5)
+        assert!(!is_relevant_watched_path(
+            recent,
+            FolderType::Recent,
+            &recent.join(r"sub\note.lnk")
+        ));
+        assert!(!is_relevant_watched_path(
+            docs,
+            FolderType::Documents,
+            &docs.join(r"a\b\c\d\e\too_deep.txt")
+        ));
+
+        // Ignored directories anywhere in relative path
+        assert!(!is_relevant_watched_path(
+            docs,
+            FolderType::Documents,
+            &docs.join(r"WeChat Files\wxid\data.docx")
+        ));
+        assert!(!is_relevant_watched_path(
+            docs,
+            FolderType::Documents,
+            &docs.join(r"project\node_modules\pkg\index.js")
+        ));
+        assert!(!is_relevant_watched_path(
+            docs,
+            FolderType::Documents,
+            &docs.join(r"repo\.git\HEAD")
+        ));
+        assert!(!is_relevant_watched_path(
+            docs,
+            FolderType::Documents,
+            &docs.join(r"rust\target\debug\app.exe")
+        ));
+
+        // Ignored noisy file extensions
+        assert!(!is_relevant_watched_path(
+            docs,
+            FolderType::Documents,
+            &docs.join("debug.log")
+        ));
+        assert!(!is_relevant_watched_path(
+            docs,
+            FolderType::Documents,
+            &docs.join("cache.sqlite3-wal")
+        ));
+        assert!(!is_relevant_watched_path(
+            docs,
+            FolderType::Documents,
+            &docs.join("draft.tmp")
+        ));
+    }
 }

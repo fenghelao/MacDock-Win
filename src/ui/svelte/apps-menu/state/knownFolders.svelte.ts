@@ -67,35 +67,3 @@ export const foldersAsStartMenuItems = {
     return _foldersAsStartMenuItems;
   },
 };
-
-// =======================================================
-// ======================For Debug========================
-// =======================================================
-
-const extensionCounts: Record<string, number> = {};
-let index = 0;
-function process(deadline: IdleDeadline) {
-  while (index < _foldersAsStartMenuItems.length && deadline.timeRemaining() > 0) {
-    const item = _foldersAsStartMenuItems[index++];
-    const extension = item?.path.split(".").pop();
-    if (extension) {
-      extensionCounts[extension] ??= 0;
-      extensionCounts[extension]++;
-    }
-  }
-
-  if (index < _foldersAsStartMenuItems.length) {
-    requestIdleCallback(process);
-    return;
-  }
-
-  invoke(SeelenCommand.WriteFile, {
-    filename: "index.log",
-    content: JSON.stringify({
-      totalFiles: _foldersAsStartMenuItems.length,
-      extensionCounts,
-    }),
-  });
-}
-
-requestIdleCallback(process);

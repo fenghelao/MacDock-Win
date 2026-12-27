@@ -52,7 +52,7 @@ impl UserFoldersManager {
     pub fn init_in_background() {
         static SPAWNED: Once = Once::new();
         SPAWNED.call_once(|| {
-            std::thread::spawn(|| {
+            crate::utils::spawn_named_thread("UserFoldersInit", || {
                 let _ = Self::instance();
                 // widgets that got an empty list while this was running are updated by these
                 for &folder in FolderType::values() {

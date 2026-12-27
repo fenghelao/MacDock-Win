@@ -14,8 +14,8 @@ use std::{
 
 use arc_swap::ArcSwap;
 use notify_debouncer_full::{
-    DebounceEventResult, Debouncer, FileIdMap, new_debouncer,
-    notify::{ReadDirectoryChangesWatcher, RecursiveMode},
+    DebounceEventResult, Debouncer, NoCache, new_debouncer_opt,
+    notify::{self, ReadDirectoryChangesWatcher, RecursiveMode},
 };
 use rusqlite::{Connection, OpenFlags, Row, types::ValueRef};
 use seelen_core::system_state::{Badge, BadgeValue, Toast};
@@ -45,7 +45,7 @@ pub struct WpnService {
     database_path: PathBuf,
     /// all the notifications stored in the database, expired ones included
     notifications: ArcSwap<Vec<WpnNotification>>,
-    _watcher: Option<Debouncer<ReadDirectoryChangesWatcher, FileIdMap>>,
+    _watcher: Option<Debouncer<ReadDirectoryChangesWatcher, NoCache>>,
 }
 
 impl WpnService {
@@ -105,14 +105,14 @@ impl WpnService {
 
     fn create_watcher(
         database_path: &Path,
-    ) -> Result<Debouncer<ReadDirectoryChangesWatcher, FileIdMap>> {
+    ) -> Result<Debouncer<ReadDirectoryChangesWatcher, NoCache>> {
         let folder = database_path
             .parent()
             .ok_or("Invalid notifications database path")?;
 
-        let mut debouncer = new_debouncer(
+        let mut debouncer = new_debouncer_opt(
             Duration::from_millis(300),
-            None,
+            Some(Duration::from_millis(150)),
             |result: DebounceEventResult| match result {
                 Ok(events) => {
                     let database_changed = events.iter().any(|event| {
@@ -130,6 +130,8 @@ impl WpnService {
                     log::error!("Notifications database watcher error: {errors:?}");
                 }
             },
+            NoCache,
+            notify::Config::default(),
         )?;
 
         debouncer.watch(folder, RecursiveMode::NonRecursive)?;
