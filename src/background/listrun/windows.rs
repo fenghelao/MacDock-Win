@@ -37,3 +37,26 @@ pub fn same_path(first: &Path, second: &Path) -> bool {
         .trim_start_matches(r"\\?\")
         .eq_ignore_ascii_case(second.trim_start_matches(r"\\?\"))
 }
+
+pub fn signal_open_settings() -> bool {
+    use windows::{
+        Win32::{
+            Foundation::CloseHandle,
+            System::Threading::{EVENT_MODIFY_STATE, OpenEventW, SetEvent},
+        },
+        core::w,
+    };
+
+    let Ok(event) = (unsafe {
+        OpenEventW(
+            EVENT_MODIFY_STATE,
+            false,
+            w!("Local\\com.listrun.app.open_settings"),
+        )
+    }) else {
+        return false;
+    };
+    let signaled = unsafe { SetEvent(event) }.is_ok();
+    let _ = unsafe { CloseHandle(event) };
+    signaled
+}

@@ -125,6 +125,7 @@ export function restoreStateToDefault() {
     ],
     center: ["@seelen/tb-calendar-popup" as PluginId],
     right: [
+      "@fenghelao/listrun" as PluginId,
       "@seelen/tb-system-tray" as PluginId,
       "@seelen/tb-keyboard-selector" as PluginId,
       "@seelen/tb-bluetooth-popup" as PluginId,

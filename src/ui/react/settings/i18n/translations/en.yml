@@ -189,6 +189,23 @@ general:
     user_description: Icons you customized using the icon editor.
     user_name: Custom Icons
   language: Language
+  listrun:
+    action_error: Could not open ListRun. {{details}}
+    actions: Quick actions
+    description: Fast local app launcher, file search, and Explorer filter built into MacDock-Win.
+    double_ctrl: Double Ctrl
+    filter_hotkey: Explorer / dialog filter
+    indexed_directories: Indexed directories
+    loading: Reading status…
+    open_search: Open Search
+    open_settings: Launcher Settings
+    quick_switch_hotkey: Quick folder switch
+    running: Running
+    search_hotkey: Search shortcut
+    status: Status
+    stopped: Stopped
+    title: ListRun launcher
+    unavailable: Unavailable
   monday: Monday
   performance_mode:
     label: Optimizations
@@ -307,6 +324,10 @@ shortcuts:
   enable_tooltip: >-
     Disable if you will implement your own shortcuts system using the MacDock-Win
     Client
+  listrun:
+    description: Managed by the built-in ListRun launcher; edit bindings inside ListRun settings.
+    edit: Edit in ListRun
+    title: ListRun launcher shortcuts
   labels:
     create_new_workspace: Create new Workspace
     create_new_workspace_row: Create New Workspace Row

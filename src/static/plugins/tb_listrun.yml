@@ -2,10 +2,20 @@ id: "@fenghelao/listrun"
 metadata:
   displayName:
     en: ListRun
+    zh-CN: ListRun 启动器
+    zh-TW: ListRun 啟動器
+  description:
+    en: Open the built-in ListRun fast launcher and file search.
+    zh-CN: 打开内置 ListRun 快速启动与文件搜索。
+    zh-TW: 開啟內建 ListRun 快速啟動與檔案搜尋。
 icon: LuSearch
 target: "@seelen/fancy-toolbar"
 plugin:
   scopes: []
-  template: 'return "ListRun";'
-  onClick: |-
-    invoke(SeelenCommand.OpenListRun);
+  tooltip: 'return "ListRun";'
+  template: |-
+    return Button({
+      tooltip: "ListRun",
+      content: Icon({ name: "LuSearch" }),
+      onClick: 'invoke(SeelenCommand.OpenListRun)',
+    });

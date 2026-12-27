@@ -1,6 +1,7 @@
-import { invoke, SeelenCommand } from "@seelen-ui/lib";
+import { type AllSeelenCommandReturns, invoke, SeelenCommand } from "@seelen-ui/lib";
 import { Icon } from "libs/ui/react/components/Icon/index.tsx";
-import { Button, Input, Switch, Tooltip } from "antd";
+import { Button, Input, Switch, Tag, Tooltip } from "antd";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -23,8 +24,21 @@ import Compact from "antd/es/space/Compact";
 export function Shortcuts() {
   const { enabled } = getShortcutsConfig();
   const groups = shortcutGroups.value;
+  const [listRunStatus, setListRunStatus] = useState<AllSeelenCommandReturns[SeelenCommand.GetListRunStatus]>();
 
   const { t } = useTranslation();
+
+  useEffect(() => {
+    let active = true;
+    void invoke(SeelenCommand.GetListRunStatus)
+      .then((status) => {
+        if (active) setListRunStatus(status);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   function mapEntry(entry: ShortcutEntry) {
     return <Shortcut key={entry.id} entry={entry} onChanged={(keys) => updateShortcut(entry, keys)} />;
@@ -53,6 +67,31 @@ export function Shortcuts() {
             </Button>
           }
         />
+      </SettingsGroup>
+
+      <SettingsGroup>
+        <SettingsSubGroup label={t("shortcuts.listrun.title")}>
+          <SettingsOption
+            label={t("shortcuts.listrun.description")}
+            action={
+              <Button onClick={() => void invoke(SeelenCommand.OpenListRunSettings)}>
+                {t("shortcuts.listrun.edit")}
+              </Button>
+            }
+          />
+          <SettingsOption
+            label={t("general.listrun.search_hotkey")}
+            action={<Tag>{listRunStatus?.searchHotkey ?? "Alt+Space"}</Tag>}
+          />
+          <SettingsOption
+            label={t("general.listrun.filter_hotkey")}
+            action={<Tag>{listRunStatus?.explorerFilterHotkey ?? "Ctrl+F"}</Tag>}
+          />
+          <SettingsOption
+            label={t("general.listrun.quick_switch_hotkey")}
+            action={<Tag>{listRunStatus?.quickSwitchHotkey ?? "Ctrl+G"}</Tag>}
+          />
+        </SettingsSubGroup>
       </SettingsGroup>
 
       {/* Virtual Desktop */}

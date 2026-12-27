@@ -166,6 +166,23 @@ general:
     user_description: 您使用图标编辑器自定义的图标。
     user_name: 自定义图标
   language: 语言
+  listrun:
+    action_error: 无法打开 ListRun。{{details}}
+    actions: 快捷操作
+    description: MacDock-Win 内置的本地快速启动、文件搜索与资源管理器筛选工具。
+    double_ctrl: 双击 Ctrl
+    filter_hotkey: 资源管理器/对话框筛选
+    indexed_directories: 已索引目录数
+    loading: 正在读取状态…
+    open_search: 打开搜索
+    open_settings: 启动器设置
+    quick_switch_hotkey: 文件夹快切
+    running: 运行中
+    search_hotkey: 搜索快捷键
+    status: 状态
+    stopped: 未运行
+    title: ListRun 启动器
+    unavailable: 不可用
   monday: 星期一
   performance_mode:
     label: 优化
@@ -272,6 +289,10 @@ shortcuts:
   duplicate_error_hint: 部分快捷键被分配给了多个操作。禁用其中一个冲突的部件，或重新分配重复的按键绑定即可解决。
   enable: 启用内置快捷键系统
   enable_tooltip: 如果您要用 MacDock-Win 客户端实现自己的快捷键系统，请禁用此项。
+  listrun:
+    description: 由内置 ListRun 启动器独立管理，可在 ListRun 设置中直接修改。
+    edit: 前往 ListRun 修改
+    title: ListRun 启动器快捷键
   labels:
     create_new_workspace: 创建工作区
     create_new_workspace_row: 新建工作区行

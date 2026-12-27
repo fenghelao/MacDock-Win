@@ -19,6 +19,7 @@ import { ResultContextMenu } from "./ResultContextMenu";
 import styles from "./SearchWindow.module.css";
 
 export const RECENT_EVENT = "quick-switch:recent";
+export const OPEN_SETTINGS_EVENT = "search:open-settings";
 
 export function SearchWindow() {
   const settings = useLiveSettings();
@@ -65,6 +66,25 @@ export function SearchWindow() {
       setShowSettings(false);
       setRecentSequence((sequence) => sequence + 1);
       setRecent(event.payload);
+    })
+      .then((stop) => {
+        if (active) unlisten = stop;
+        else stop();
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    let unlisten: (() => void) | undefined;
+    listen(OPEN_SETTINGS_EVENT, () => {
+      setContext(null);
+      setRecent(null);
+      setShowSettings(true);
     })
       .then((stop) => {
         if (active) unlisten = stop;

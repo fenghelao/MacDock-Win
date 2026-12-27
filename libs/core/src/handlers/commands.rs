@@ -256,6 +256,16 @@ slu_commands_declaration! {
         @async()
         @fallible()
         open_list_run(),
+    OpenListRunSettings =
+        @webview()
+        @async()
+        @fallible()
+        open_list_run_settings(),
+    GetListRunStatus =
+        @webview()
+        @async()
+        @fallible()
+        get_list_run_status() -> ListRunStatus,
     SelectFileOnExplorer =
         @fallible()
         select_file_on_explorer(path: std::path::PathBuf),
