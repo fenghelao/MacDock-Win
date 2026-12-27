@@ -9,6 +9,8 @@
   import { createInputKeyDownHandler } from "./keyboard-navigation";
 
   let inputElement: HTMLInputElement;
+  let viewBeforeSearch = $state<StartView>(StartView.Favorites);
+  let wasSearching = false;
 
   // Detect and manage query prefix
   const queryPrefix = $derived.by(() => {
@@ -32,8 +34,46 @@
   }
 
   function handleDocKeyDown(event: KeyboardEvent) {
+    if (document.querySelector("dialog[open]")) {
+      return;
+    }
+
     if (event.key === "Escape") {
       event.preventDefault();
+      if (searchState.searchQuery.length > 0) {
+        searchState.searchQuery = "";
+        inputElement?.focus();
+      } else {
+        Widget.self.hide();
+      }
+      return;
+    }
+
+    // Type anywhere inside Launchpad to start searching immediately.
+    if (
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      !event.isComposing &&
+      event.key.length === 1 &&
+      !(
+        event.target instanceof HTMLInputElement ||
+        event.target instanceof HTMLTextAreaElement ||
+        event.target instanceof HTMLSelectElement
+      )
+    ) {
+      inputElement?.focus();
+    }
+  }
+
+  function handleBackdropClick(event: MouseEvent) {
+    if (event.button !== 0 || document.querySelector("dialog[open]")) {
+      return;
+    }
+    if (
+      event.target instanceof Element &&
+      !event.target.closest("button, input, select, a, dialog, .app, .folder, .apps-menu-footer")
+    ) {
       Widget.self.hide();
     }
   }
@@ -66,11 +106,16 @@
     }
   });
 
-  // Searching always shows results in the "all apps" view
+  // Searching switches to the all-apps view and restores the previous view when cleared.
   $effect(() => {
-    if (searchState.searchQuery) {
+    const isSearching = searchState.searchQuery.length > 0;
+    if (isSearching && !wasSearching) {
+      viewBeforeSearch = globalState.view;
       globalState.view = StartView.All;
+    } else if (!isSearching && wasSearching) {
+      globalState.view = viewBeforeSearch;
     }
+    wasSearching = isSearching;
   });
 
   $effect(() => {
@@ -79,7 +124,12 @@
 </script>
 
 <svelte:window onkeydown={handleDocKeyDown} />
-<div class="apps-menu" data-fullscreen={globalState.displayMode === StartDisplayMode.Fullscreen}>
+<div
+  class="apps-menu"
+  role="presentation"
+  data-fullscreen={globalState.displayMode === StartDisplayMode.Fullscreen}
+  onclick={handleBackdropClick}
+>
   <div class="apps-menu-header">
     <input
       bind:this={inputElement}

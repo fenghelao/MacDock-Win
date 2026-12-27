@@ -13,7 +13,7 @@
   import { dockShouldBeHidden, setDockIsDraggingItem } from "../state/hidden.svelte.ts";
   import { getSeelenWegMenu } from "../dockMenu.ts";
   import { createDragDropManager } from "libs/ui/dnd.ts";
-  import { getDockIconGrowth } from "../magnification.ts";
+  import { getDockIconGrowth, stepMagnificationValue } from "../magnification.ts";
   import type { SwItem } from "../types.ts";
   import DockItemsGroup from "./DockItemsGroup.svelte";
   import WegItemSwitch from "./WegItemSwitch.svelte";
@@ -27,57 +27,139 @@
   let itemsContainer: HTMLDivElement;
   let pointer: { x: number; y: number } | null = null;
   let magnificationFrame: number | null = null;
-  let magnifiedItems = new Set<HTMLElement>();
+  let lastTickTime: number | null = null;
+  let currentGrowths = new Map<HTMLElement, number>();
+  let restingOffsets = new Map<HTMLElement, number>();
 
-  function clearMagnification() {
+  function resetMagnificationImmediate() {
     pointer = null;
+    lastTickTime = null;
     if (magnificationFrame !== null) {
       cancelAnimationFrame(magnificationFrame);
       magnificationFrame = null;
     }
-    for (const item of magnifiedItems) {
+    for (const item of currentGrowths.keys()) {
       item.style.removeProperty("--weg-icon-growth");
     }
-    magnifiedItems.clear();
+    currentGrowths.clear();
+    restingOffsets.clear();
   }
 
-  function updateMagnification() {
+  function containerAnchor(rect: DOMRect): number {
+    if (settings?.mode === SeelenWegMode.FullWidth) {
+      return isHorizontal ? rect.left : rect.top;
+    }
+    return isHorizontal ? (rect.left + rect.right) / 2 : (rect.top + rect.bottom) / 2;
+  }
+
+  function tickMagnification(timestamp: number) {
     magnificationFrame = null;
-    if (!pointer) return;
+    const dtMs = lastTickTime === null ? 16.6667 : timestamp - lastTickTime;
+    lastTickTime = timestamp;
 
     const maxGrowth = Number(getComputedStyle(itemsContainer).getPropertyValue("--weg-icon-magnification"));
     if (!(maxGrowth > 0)) {
-      clearMagnification();
+      resetMagnificationImmediate();
       return;
     }
 
-    const { size, spaceBetweenItems } = settingsState.value;
-    const radius = 2 * (size + spaceBetweenItems);
-    const cursor = isHorizontal ? pointer.x : pointer.y;
-    const updates = new Map<HTMLElement, number>();
-    const candidates = itemsContainer.querySelectorAll<HTMLElement>(
-      ".weg-items .weg-item-drag-container:not([data-unmounting]) [data-magnifiable]",
+    const candidates = Array.from(
+      itemsContainer.querySelectorAll<HTMLElement>(
+        ".weg-items .weg-item-drag-container:not([data-unmounting]) [data-magnifiable]",
+      ),
     );
-    candidates.forEach((item) => {
-      const rect = item.getBoundingClientRect();
-      const center = isHorizontal ? rect.left + rect.width / 2 : rect.top + rect.height / 2;
-      const growth = getDockIconGrowth(cursor - center, radius, maxGrowth);
-      if (growth > 0) updates.set(item, growth);
-    });
+    const candidateSet = new Set(candidates);
+    const containerRect = itemsContainer.getBoundingClientRect();
+    const anchor = containerAnchor(containerRect);
 
-    // Read all tile bounds before changing any icon styles.
-    for (const item of magnifiedItems) {
-      if (!updates.has(item)) item.style.removeProperty("--weg-icon-growth");
+    // Snapshot resting centers relative to the container anchor when idle so
+    // slot expansion never feeds back into the pointer distance calculation.
+    if (currentGrowths.size === 0 || restingOffsets.size === 0) {
+      restingOffsets.clear();
+      for (const item of candidates) {
+        const rect = item.getBoundingClientRect();
+        const center = isHorizontal ? rect.left + rect.width / 2 : rect.top + rect.height / 2;
+        restingOffsets.set(item, center - anchor);
+      }
+    } else {
+      for (const item of candidates) {
+        if (!restingOffsets.has(item)) {
+          const rect = item.getBoundingClientRect();
+          const center = isHorizontal ? rect.left + rect.width / 2 : rect.top + rect.height / 2;
+          restingOffsets.set(item, center - anchor);
+        }
+      }
+      for (const item of Array.from(restingOffsets.keys())) {
+        if (!candidateSet.has(item)) {
+          restingOffsets.delete(item);
+        }
+      }
     }
-    for (const [item, growth] of updates) {
-      item.style.setProperty("--weg-icon-growth", String(growth));
+
+    const { size, spaceBetweenItems } = settingsState.value;
+    const radius = 2.6 * (size + spaceBetweenItems);
+    const targets = new Map<HTMLElement, number>();
+    if (pointer) {
+      const cursor = isHorizontal ? pointer.x : pointer.y;
+      for (const item of candidates) {
+        const offset = restingOffsets.get(item);
+        if (offset === undefined) continue;
+        const center = anchor + offset;
+        const growth = getDockIconGrowth(cursor - center, radius, maxGrowth);
+        if (growth > 0) targets.set(item, growth);
+      }
     }
-    magnifiedItems = new Set(updates.keys());
+
+    const tracked = new Set<HTMLElement>([
+      ...currentGrowths.keys(),
+      ...targets.keys(),
+    ]);
+    const nextGrowths = new Map<HTMLElement, number>();
+    let needsMoreFrames = false;
+
+    for (const item of tracked) {
+      if (!candidateSet.has(item)) {
+        item.style.removeProperty("--weg-icon-growth");
+        continue;
+      }
+      const prev = currentGrowths.get(item) ?? 0;
+      const target = targets.get(item) ?? 0;
+      const next = stepMagnificationValue(prev, target, dtMs);
+      if (next !== target) {
+        needsMoreFrames = true;
+      }
+      if (next > 0) {
+        nextGrowths.set(item, next);
+        item.style.setProperty("--weg-icon-growth", String(next));
+      } else {
+        item.style.removeProperty("--weg-icon-growth");
+      }
+    }
+
+    currentGrowths = nextGrowths;
+    if (needsMoreFrames) {
+      magnificationFrame = requestAnimationFrame(tickMagnification);
+    } else {
+      lastTickTime = null;
+      if (!pointer && currentGrowths.size === 0) {
+        restingOffsets.clear();
+      }
+    }
   }
 
   function scheduleMagnification() {
-    if (pointer && magnificationFrame === null) {
-      magnificationFrame = requestAnimationFrame(updateMagnification);
+    if (magnificationFrame === null) {
+      magnificationFrame = requestAnimationFrame(tickMagnification);
+    }
+  }
+
+  function releaseMagnification() {
+    pointer = null;
+    if (currentGrowths.size > 0) {
+      scheduleMagnification();
+    } else {
+      lastTickTime = null;
+      restingOffsets.clear();
     }
   }
 
@@ -87,7 +169,7 @@
     scheduleMagnification();
   }
 
-  onDestroy(clearMagnification);
+  onDestroy(resetMagnificationImmediate);
 
   function isItemVisible(item: SwItem): boolean {
     const pinnedVisibility = settings?.pinnedItemsVisibility as WegPinnedItemsVisibility;
@@ -143,7 +225,7 @@
   }
 
   function handleDragStart() {
-    clearMagnification();
+    resetMagnificationImmediate();
     setDockIsDraggingItem(true);
   }
 
@@ -175,9 +257,9 @@
         class="weg-items"
         role="presentation"
         onpointermove={handlePointerMove}
-        onpointerleave={clearMagnification}
-        onpointercancel={clearMagnification}
-        onpointerdown={clearMagnification}
+        onpointerleave={releaseMagnification}
+        onpointercancel={releaseMagnification}
+        onpointerdown={resetMagnificationImmediate}
       >
         {#if isEmpty}
           <span class="weg-empty-state-label">{$t("weg.empty")}</span>
