@@ -125,15 +125,21 @@ pub fn run() {
             // a hook switch is on (both on by default).
             integration.attach(app.handle());
             integration.apply_settings(&startup_settings.integration);
+            let file_index = Arc::clone(&file_index);
             std::thread::spawn(move || {
                 if let Err(error) = indexer::refresh_default_applications(&paths_for_index) {
                     tracing::warn!(kind = error.kind(), message = %error, "application index refresh failed");
                 }
-            });
-            let file_index = Arc::clone(&file_index);
-            std::thread::spawn(move || {
-                if let Err(error) = file_index.start_saved_locations() {
-                    tracing::warn!(kind = error.kind(), message = %error, "file index startup failed");
+                if let Err(first_error) = file_index.start_saved_locations() {
+                    std::thread::sleep(std::time::Duration::from_millis(500));
+                    if let Err(error) = file_index.start_saved_locations() {
+                        tracing::warn!(
+                            kind = error.kind(),
+                            first = %first_error,
+                            message = %error,
+                            "file index startup failed"
+                        );
+                    }
                 }
             });
             Ok(())
