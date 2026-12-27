@@ -2,9 +2,14 @@ $ErrorActionPreference = 'Stop'
 
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $previewConfig = Join-Path $repo 'src\tauri.preview.conf.json'
+$previewTargetDir = Join-Path $repo 'target\preview'
 $previousTauriConfig = $env:TAURI_CONFIG
 $previousTargetDir = $env:CARGO_TARGET_DIR
 $previousBuildTarget = $env:CARGO_BUILD_TARGET
+$previousOffline = $env:CARGO_NET_OFFLINE
+$previousOptLevel = $env:CARGO_PROFILE_DEV_OPT_LEVEL
+$previousDebug = $env:CARGO_PROFILE_DEV_DEBUG
+$previousStrip = $env:CARGO_PROFILE_DEV_STRIP
 
 function Invoke-BuildStep {
     param([string]$Program, [string[]]$Arguments)
@@ -22,8 +27,15 @@ try {
         throw 'The preview installer requires the Windows x64 MSVC Rust toolchain.'
     }
 
-    $env:CARGO_TARGET_DIR = Join-Path $repo 'target'
+    # Keep optimized preview artifacts isolated from target\debug so local
+    # cargo check/clippy/test incremental caches stay intact.
+    $env:CARGO_TARGET_DIR = $previewTargetDir
     $env:CARGO_BUILD_TARGET = $null
+    $env:CARGO_NET_OFFLINE = 'true'
+    $env:CARGO_PROFILE_DEV_OPT_LEVEL = '2'
+    $env:CARGO_PROFILE_DEV_DEBUG = 'none'
+    $env:CARGO_PROFILE_DEV_STRIP = 'debuginfo'
+
     Invoke-BuildStep 'npm.cmd' @('run', 'build:ui', '--', '--production')
     $env:TAURI_CONFIG = $null
     Invoke-BuildStep 'cargo' @('build', '--locked', '-p', 'listrun', '--features', 'listrun/desktop-preview')
@@ -44,15 +56,28 @@ try {
     }
 
     $version = (Get-Content -LiteralPath 'package.json' -Raw | ConvertFrom-Json).version
-    $installer = Get-Item -LiteralPath "target\debug\bundle\nsis\MacDock-Win_${version}_x64-setup.exe"
+    $installerName = "MacDock-Win_${version}_x64-setup.exe"
+    $installer = Get-Item -LiteralPath (Join-Path $previewTargetDir "debug\bundle\nsis\$installerName")
     $hash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
     Set-Content -LiteralPath ($installer.FullName + '.sha256') -Value "$hash  $($installer.Name)" -Encoding ascii
-    Write-Host "Preview installer: $($installer.FullName)"
+
+    $standardBundleDir = Join-Path $repo 'target\debug\bundle\nsis'
+    New-Item -ItemType Directory -Force -Path $standardBundleDir | Out-Null
+    $standardInstaller = Join-Path $standardBundleDir $installerName
+    Copy-Item -LiteralPath $installer.FullName -Destination $standardInstaller -Force
+    Copy-Item -LiteralPath ($installer.FullName + '.sha256') -Destination ($standardInstaller + '.sha256') -Force
+
+    Write-Host "Preview installer: $standardInstaller"
+    Write-Host "Preview build output: $($installer.FullName)"
     Write-Host "SHA-256: $hash"
 }
 finally {
     $env:TAURI_CONFIG = $previousTauriConfig
     $env:CARGO_TARGET_DIR = $previousTargetDir
     $env:CARGO_BUILD_TARGET = $previousBuildTarget
+    $env:CARGO_NET_OFFLINE = $previousOffline
+    $env:CARGO_PROFILE_DEV_OPT_LEVEL = $previousOptLevel
+    $env:CARGO_PROFILE_DEV_DEBUG = $previousDebug
+    $env:CARGO_PROFILE_DEV_STRIP = $previousStrip
     Pop-Location
 }
