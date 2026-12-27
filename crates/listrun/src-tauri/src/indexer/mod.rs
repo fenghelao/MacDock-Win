@@ -270,6 +270,30 @@ impl FileIndexRuntime {
     }
 
     pub fn start_saved_locations(self: &Arc<Self>) -> AppResult<()> {
+        self.start_locations(false)
+    }
+
+    pub fn rescan_saved_locations(self: &Arc<Self>) -> AppResult<()> {
+        self.start_locations(true)
+    }
+
+    fn effective_patterns(
+        root: &Path,
+        user_patterns: &[String],
+        internal_directory: Option<&Path>,
+    ) -> Vec<String> {
+        let mut patterns = user_patterns.to_vec();
+        patterns.extend(scanner::default_drive_root_exclusions(root));
+        // Our own index/WAL/log writes must never feed the watcher.
+        if let Some(directory) = internal_directory {
+            let dir = directory.to_string_lossy();
+            patterns.push(dir.clone().into_owned());
+            patterns.push(format!("{dir}/**"));
+        }
+        patterns
+    }
+
+    fn start_locations(self: &Arc<Self>, force_rescan: bool) -> AppResult<()> {
         // Concurrent setting changes must not leave multiple scanners alive.
         let _refresh = self
             .refresh
@@ -283,7 +307,7 @@ impl FileIndexRuntime {
         {
             previous.stop();
         }
-        let locations = {
+        let mut locations = {
             let connection = self
                 .database
                 .lock()
@@ -296,19 +320,57 @@ impl FileIndexRuntime {
             .ok()
             .and_then(|connection| connection.path().map(PathBuf::from))
             .and_then(|path| path.parent().map(Path::to_path_buf));
-        let roots = locations
-            .iter()
-            .filter(|location| location.enabled)
-            .map(|location| {
-                let mut patterns = location.exclude_patterns.clone();
-                // Our own index/WAL/log writes must never feed the watcher.
-                if let Some(directory) = &internal_directory {
-                    patterns.push(directory.to_string_lossy().into_owned());
-                    patterns.push(format!("{}/*", directory.to_string_lossy()));
+        let mut roots = Vec::new();
+        let mut total_pruned = 0usize;
+        for location in &mut locations {
+            if !location.enabled {
+                continue;
+            }
+            let root_path = PathBuf::from(&location.path);
+            let patterns = Self::effective_patterns(
+                &root_path,
+                &location.exclude_patterns,
+                internal_directory.as_deref(),
+            );
+            let cached_count = if force_rescan {
+                None
+            } else {
+                let connection = self
+                    .database
+                    .lock()
+                    .map_err(|_| crate::error::AppError::State("database lock poisoned".into()))?;
+                let existing_count = db::indexed_count(&connection, &location.path)?;
+                let remaining = if existing_count > 0 || location.indexed_count > 0 {
+                    let (pruned, remaining) =
+                        db::prune_excluded_items(&connection, &location.path, &patterns)?;
+                    total_pruned += pruned;
+                    location.indexed_count = remaining as i64;
+                    remaining
+                } else {
+                    0
+                };
+                if remaining > 0
+                    && matches!(
+                        location.status.as_str(),
+                        "watching" | "watching_with_errors"
+                    )
+                {
+                    Some(remaining)
+                } else {
+                    None
                 }
-                (PathBuf::from(&location.path), patterns)
-            })
-            .collect::<Vec<_>>();
+            };
+            roots.push(watcher::WatchRoot {
+                path: root_path,
+                patterns,
+                cached_count,
+            });
+        }
+        if total_pruned >= 50_000 {
+            if let Ok(connection) = self.database.lock() {
+                db::try_compact(&connection);
+            }
+        }
         let status = Arc::clone(&self.status);
         let tracker = Arc::new(Mutex::new(IndexTracker::new(&locations)));
         if let Ok(mut status) = status.lock() {
@@ -358,7 +420,8 @@ impl FileIndexRuntime {
                 }
             }
         });
-        let handle = watcher::start_watching(Arc::clone(&self.database), roots, callback, progress);
+        let handle =
+            watcher::start_watching_roots(Arc::clone(&self.database), roots, callback, progress);
         *self
             .watcher
             .lock()

@@ -275,6 +275,50 @@ pub fn indexed_count(connection: &Connection, root: &str) -> AppResult<usize> {
     Ok(usize::try_from(count).unwrap_or(0))
 }
 
+/// Removes already-indexed rows for `root` that now match `patterns`, returning
+/// `(deleted_count, remaining_count)`.
+pub fn prune_excluded_items(
+    connection: &Connection,
+    root: &str,
+    patterns: &[String],
+) -> AppResult<(usize, usize)> {
+    let root_path = Path::new(root);
+    let (to_delete, remaining) = {
+        let mut statement = connection.prepare("SELECT id, path FROM items WHERE source=?1")?;
+        let rows = statement.query_map([file_source(root)], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+        })?;
+        let mut to_delete = Vec::new();
+        let mut remaining = 0usize;
+        for row in rows {
+            let (id, path) = row?;
+            if crate::indexer::scanner::is_excluded(root_path, Path::new(&path), patterns) {
+                to_delete.push(id);
+            } else {
+                remaining += 1;
+            }
+        }
+        (to_delete, remaining)
+    };
+    if !to_delete.is_empty() {
+        let transaction = connection.unchecked_transaction()?;
+        let mut delete = transaction.prepare("DELETE FROM items WHERE id=?1")?;
+        for id in &to_delete {
+            delete.execute([id])?;
+        }
+        drop(delete);
+        transaction.commit()?;
+        set_location_status(connection, root, "watching", remaining as i64, None)?;
+    }
+    Ok((to_delete.len(), remaining))
+}
+
+/// Best-effort FTS optimization, WAL checkpoint, and database compaction.
+pub fn try_compact(connection: &Connection) {
+    let _ = connection.execute_batch("INSERT INTO items_fts(items_fts) VALUES('optimize');");
+    let _ = connection.execute_batch("PRAGMA wal_checkpoint(TRUNCATE); VACUUM;");
+}
+
 pub fn upsert_location(connection: &Connection, path: &str, patterns: &[String]) -> AppResult<i64> {
     let patterns =
         serde_json::to_string(patterns).map_err(|error| AppError::State(error.to_string()))?;
@@ -561,6 +605,41 @@ mod tests {
             )
             .unwrap();
         assert_eq!(count, 2);
+    }
+
+    #[test]
+    fn prune_excluded_items_removes_matching_rows_and_updates_count() {
+        let connection = open_in_memory().unwrap();
+        let root = r"C:\work";
+        upsert_location(&connection, root, &[]).unwrap();
+        let files = vec![
+            FileRecord {
+                kind: "file".into(),
+                name: "keep.rs".into(),
+                path: r"C:\work\src\keep.rs".into(),
+                parent_path: Some(r"C:\work\src".into()),
+                mtime: Some(1),
+                size: Some(10),
+                source: file_source(root),
+            },
+            FileRecord {
+                kind: "file".into(),
+                name: "dep.js".into(),
+                path: r"C:\work\app\node_modules\dep.js".into(),
+                parent_path: Some(r"C:\work\app\node_modules".into()),
+                mtime: Some(1),
+                size: Some(20),
+                source: file_source(root),
+            },
+        ];
+        reconcile_files(&connection, root, &files).unwrap();
+        let (deleted, remaining) =
+            prune_excluded_items(&connection, root, &["node_modules".into()]).unwrap();
+        assert_eq!(deleted, 1);
+        assert_eq!(remaining, 1);
+        assert_eq!(indexed_count(&connection, root).unwrap(), 1);
+        let locations = list_locations(&connection).unwrap();
+        assert_eq!(locations[0].indexed_count, 1);
     }
 
     #[test]

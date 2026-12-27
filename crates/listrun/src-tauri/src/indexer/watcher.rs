@@ -1,5 +1,6 @@
-//! Native change notifications: one startup reconciliation, then changed
-//! paths only. Idle directories never trigger a recursive scan or FTS rewrite.
+//! Native change notifications: cached startup fast path or one startup
+//! reconciliation while draining filtered events, then changed paths only.
+//! Idle directories never trigger a recursive scan or FTS rewrite.
 
 use crate::{
     db,
@@ -21,6 +22,17 @@ use std::{
 
 const DEBOUNCE: Duration = Duration::from_millis(150);
 const RETRY_INTERVAL: Duration = Duration::from_secs(30);
+const EVENT_CHANNEL_CAPACITY: usize = 65_536;
+const OVERFLOW_RESCAN_COOLDOWN: Duration = Duration::from_secs(300);
+
+#[derive(Debug, Clone)]
+pub struct WatchRoot {
+    pub path: PathBuf,
+    pub patterns: Vec<String>,
+    /// When present, startup trusts this cached count and listens incrementally
+    /// instead of re-walking the entire tree.
+    pub cached_count: Option<usize>,
+}
 
 pub struct WatcherHandle {
     stop: Arc<AtomicBool>,
@@ -56,44 +68,82 @@ pub fn start_watching(
     on_status: StatusCallback,
     on_progress: ProgressCallback,
 ) -> WatcherHandle {
+    let watch_roots = roots
+        .into_iter()
+        .map(|(path, patterns)| WatchRoot {
+            path,
+            patterns,
+            cached_count: None,
+        })
+        .collect();
+    start_watching_roots(database, watch_roots, on_status, on_progress)
+}
+
+/// Subscribe before scanning (or trust cached counts when available), draining
+/// filtered events during any full scan so channel overflows never cascade.
+pub fn start_watching_roots(
+    database: Arc<Mutex<Connection>>,
+    roots: Vec<WatchRoot>,
+    on_status: StatusCallback,
+    on_progress: ProgressCallback,
+) -> WatcherHandle {
     let stop = Arc::new(AtomicBool::new(false));
     let thread_stop = Arc::clone(&stop);
     let worker = thread::spawn(move || {
-        let (sender, receiver) = mpsc::sync_channel(4096);
+        let roots = Arc::new(roots);
+        let (sender, receiver) = mpsc::sync_channel(EVENT_CHANNEL_CAPACITY);
         let overflow = Arc::new(AtomicBool::new(false));
         // Keep the sender alive when native initialization fails, otherwise
         // recv_timeout would spin on a disconnected channel while retrying.
-        let mut native = native_watcher(sender.clone(), Arc::clone(&overflow));
+        let mut native = native_watcher(sender.clone(), Arc::clone(&overflow), Arc::clone(&roots));
         let mut failed = Vec::new();
-        for (index, (root, _)) in roots.iter().enumerate() {
+        for (index, root) in roots.iter().enumerate() {
             if native
                 .as_mut()
-                .is_none_or(|watcher| watcher.watch(root, RecursiveMode::Recursive).is_err())
+                .is_none_or(|watcher| watcher.watch(&root.path, RecursiveMode::Recursive).is_err())
             {
                 failed.push(index);
             }
         }
-        for (index, (root, patterns)) in roots.iter().enumerate() {
+        let mut pending_changed = HashMap::<PathBuf, bool>::new();
+        let mut scanned_any = false;
+        for (index, root) in roots.iter().enumerate() {
             if thread_stop.load(Ordering::Acquire) {
                 return;
             }
+            if !failed.contains(&index) {
+                if let Some(count) = root.cached_count {
+                    on_status(&root.path.to_string_lossy(), "watching", count, None);
+                    continue;
+                }
+            }
+            scanned_any = true;
             rescan(
                 &database,
-                root,
-                patterns,
+                &root.path,
+                &root.patterns,
                 &thread_stop,
                 &on_status,
                 &on_progress,
+                Some((&receiver, &mut pending_changed, &overflow)),
             );
             if failed.contains(&index) {
                 on_status(
-                    &root.to_string_lossy(),
+                    &root.path.to_string_lossy(),
                     "retrying",
                     0,
                     Some("file notifications unavailable; periodic retry active"),
                 );
             }
         }
+        // Any overflow raised during the initial scan must not trigger an
+        // immediate back-to-back full rescan; reconcile drained paths instead.
+        if scanned_any {
+            overflow.store(false, Ordering::Release);
+            drain_pending(&receiver, &mut pending_changed, &overflow);
+            apply_pending_changes(&database, &roots, &pending_changed, &on_status);
+        }
+        let mut last_overflow_rescan: Option<Instant> = scanned_any.then(Instant::now);
         let mut retry_at = Instant::now() + RETRY_INTERVAL;
         while !thread_stop.load(Ordering::Acquire) {
             let mut changed = HashMap::<PathBuf, bool>::new();
@@ -106,7 +156,7 @@ pub fn start_watching(
                         Err(mpsc::RecvTimeoutError::Timeout) => {}
                         Err(mpsc::RecvTimeoutError::Disconnected) => break,
                     }
-                    if changed.len() > 4096 {
+                    if changed.len() > 8192 {
                         overflow.store(true, Ordering::Release);
                         break;
                     }
@@ -116,55 +166,53 @@ pub fn start_watching(
                 break;
             }
             if overflow.swap(false, Ordering::AcqRel) {
-                // Native queue overflow/error: reconcile once, never silently
-                // claim the cached index is current.
-                for (root, patterns) in &roots {
-                    rescan(
-                        &database,
-                        root,
-                        patterns,
-                        &thread_stop,
-                        &on_status,
-                        &on_progress,
-                    );
+                let can_rescan = last_overflow_rescan
+                    .is_none_or(|last| last.elapsed() >= OVERFLOW_RESCAN_COOLDOWN);
+                if can_rescan {
+                    last_overflow_rescan = Some(Instant::now());
+                    let mut drained = HashMap::<PathBuf, bool>::new();
+                    for root in roots.iter() {
+                        rescan(
+                            &database,
+                            &root.path,
+                            &root.patterns,
+                            &thread_stop,
+                            &on_status,
+                            &on_progress,
+                            Some((&receiver, &mut drained, &overflow)),
+                        );
+                    }
+                    overflow.store(false, Ordering::Release);
+                    apply_pending_changes(&database, &roots, &drained, &on_status);
+                } else {
+                    apply_pending_changes(&database, &roots, &changed, &on_status);
                 }
             } else if !changed.is_empty() {
-                for (root, patterns) in &roots {
-                    let paths = changed
-                        .iter()
-                        .filter(|(path, _)| path.starts_with(root))
-                        .map(|(path, recursive)| (path.clone(), *recursive))
-                        .collect::<Vec<_>>();
-                    if paths.is_empty() {
-                        continue;
-                    }
-                    match apply_changes(&database, root, patterns, &paths) {
-                        Ok(Some(count)) => report(&on_status, root, Ok(count)),
-                        Ok(None) => {}
-                        Err(error) => report(&on_status, root, Err(error)),
-                    }
-                }
+                apply_pending_changes(&database, &roots, &changed, &on_status);
             }
             if Instant::now() >= retry_at {
                 if native.is_none() {
-                    native = native_watcher(sender.clone(), Arc::clone(&overflow));
+                    native =
+                        native_watcher(sender.clone(), Arc::clone(&overflow), Arc::clone(&roots));
                 }
                 failed.retain(|index| {
-                    let (root, patterns) = &roots[*index];
+                    let root = &roots[*index];
+                    let mut drained = HashMap::<PathBuf, bool>::new();
                     rescan(
                         &database,
-                        root,
-                        patterns,
+                        &root.path,
+                        &root.patterns,
                         &thread_stop,
                         &on_status,
                         &on_progress,
+                        Some((&receiver, &mut drained, &overflow)),
                     );
                     let unavailable = native.as_mut().is_none_or(|watcher| {
-                        watcher.watch(root, RecursiveMode::Recursive).is_err()
+                        watcher.watch(&root.path, RecursiveMode::Recursive).is_err()
                     });
                     if unavailable {
                         on_status(
-                            &root.to_string_lossy(),
+                            &root.path.to_string_lossy(),
                             "retrying",
                             0,
                             Some("file notifications unavailable; periodic retry active"),
@@ -179,6 +227,46 @@ pub fn start_watching(
     WatcherHandle {
         stop,
         worker: Mutex::new(Some(worker)),
+    }
+}
+
+fn drain_pending(
+    receiver: &mpsc::Receiver<notify::Result<Event>>,
+    pending: &mut HashMap<PathBuf, bool>,
+    overflow: &AtomicBool,
+) {
+    while let Ok(event) = receiver.try_recv() {
+        if pending.len() > 16_384 {
+            overflow.store(true, Ordering::Release);
+            continue;
+        }
+        collect(event, pending, overflow);
+    }
+}
+
+fn apply_pending_changes(
+    database: &Mutex<Connection>,
+    roots: &[WatchRoot],
+    changed: &HashMap<PathBuf, bool>,
+    on_status: &StatusCallback,
+) {
+    if changed.is_empty() {
+        return;
+    }
+    for root in roots {
+        let paths = changed
+            .iter()
+            .filter(|(path, _)| path.starts_with(&root.path))
+            .map(|(path, recursive)| (path.clone(), *recursive))
+            .collect::<Vec<_>>();
+        if paths.is_empty() {
+            continue;
+        }
+        match apply_changes(database, &root.path, &root.patterns, &paths) {
+            Ok(Some(count)) => report(on_status, &root.path, Ok(count)),
+            Ok(None) => {}
+            Err(error) => report(on_status, &root.path, Err(error)),
+        }
     }
 }
 
@@ -217,14 +305,40 @@ fn collect(
 fn native_watcher(
     sender: mpsc::SyncSender<notify::Result<Event>>,
     overflow: Arc<AtomicBool>,
+    roots: Arc<Vec<WatchRoot>>,
 ) -> Option<notify::RecommendedWatcher> {
-    notify::recommended_watcher(move |event| {
-        if sender.try_send(event).is_err() {
-            overflow.store(true, Ordering::Release);
+    notify::recommended_watcher(move |event: notify::Result<Event>| match event {
+        Ok(mut event) => {
+            if matches!(event.kind, EventKind::Access(_)) {
+                return;
+            }
+            event.paths.retain(|path| {
+                roots.iter().any(|root| {
+                    path.starts_with(&root.path)
+                        && !scanner::is_excluded(&root.path, path, &root.patterns)
+                })
+            });
+            if event.paths.is_empty() && !event.need_rescan() {
+                return;
+            }
+            if sender.try_send(Ok(event)).is_err() {
+                overflow.store(true, Ordering::Release);
+            }
+        }
+        Err(error) => {
+            if sender.try_send(Err(error)).is_err() {
+                overflow.store(true, Ordering::Release);
+            }
         }
     })
     .ok()
 }
+
+type DrainContext<'a> = (
+    &'a mpsc::Receiver<notify::Result<Event>>,
+    &'a mut HashMap<PathBuf, bool>,
+    &'a AtomicBool,
+);
 
 fn rescan(
     database: &Mutex<Connection>,
@@ -233,6 +347,7 @@ fn rescan(
     stop: &AtomicBool,
     callback: &StatusCallback,
     progress: &ProgressCallback,
+    mut drain: Option<DrainContext<'_>>,
 ) {
     if stop.load(Ordering::Acquire) {
         return;
@@ -241,6 +356,9 @@ fn rescan(
     callback(&root_string, "scanning", 0, None);
     let scan =
         scanner::scan_files_with_progress(root, patterns, Some(stop), &mut |count, directory| {
+            if let Some((receiver, pending, overflow)) = drain.as_mut() {
+                drain_pending(receiver, pending, overflow);
+            }
             progress(
                 &root_string,
                 IndexProgress {
@@ -264,6 +382,9 @@ fn rescan(
                 &scan.files,
                 scan.errors.is_empty(),
                 |processed, total| {
+                    if let Some((receiver, pending, overflow)) = drain.as_mut() {
+                        drain_pending(receiver, pending, overflow);
+                    }
                     progress(
                         &root_string,
                         IndexProgress {
@@ -432,6 +553,41 @@ mod tests {
         thread::sleep(Duration::from_millis(250));
         assert_eq!(database.lock().unwrap().total_changes(), before);
     }
+
+    #[test]
+    fn cached_root_skips_initial_full_scan_and_watches_incrementally() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().to_path_buf();
+        std::fs::write(root.join("existing.txt"), "cached").unwrap();
+        let database = Arc::new(Mutex::new(db::open_in_memory().unwrap()));
+        let (sender, receiver) = mpsc::channel();
+        let handle = start_watching_roots(
+            Arc::clone(&database),
+            vec![WatchRoot {
+                path: root.clone(),
+                patterns: vec!["node_modules".into()],
+                cached_count: Some(1),
+            }],
+            Arc::new(move |_, state, count, _| {
+                let _ = sender.send((state.to_owned(), count));
+            }),
+            Arc::new(|_, _| {}),
+        );
+        let (state, count) = receiver.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(state, "watching");
+        assert_eq!(count, 1);
+        assert_eq!(
+            db::indexed_count(&database.lock().unwrap(), &root.to_string_lossy()).unwrap(),
+            0,
+            "cached startup must not perform a blocking full scan"
+        );
+        std::fs::write(root.join("added.txt"), "new").unwrap();
+        wait_until(|| {
+            db::indexed_count(&database.lock().unwrap(), &root.to_string_lossy()).unwrap() == 1
+        });
+        handle.stop();
+    }
+
     #[test]
     fn retry_delay_is_bounded_and_exponential() {
         assert_eq!(retry_delay(0), Duration::from_secs(1));

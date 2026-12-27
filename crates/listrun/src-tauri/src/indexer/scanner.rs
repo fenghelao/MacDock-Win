@@ -216,18 +216,168 @@ fn file_record(root: &Path, path: &Path, metadata: &fs::Metadata, kind: &str) ->
     }
 }
 
+pub fn is_drive_root(root: &Path) -> bool {
+    let mut has_root_or_prefix = false;
+    for component in root.components() {
+        match component {
+            std::path::Component::Prefix(_) | std::path::Component::RootDir => {
+                has_root_or_prefix = true;
+            }
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir | std::path::Component::Normal(_) => {
+                return false;
+            }
+        }
+    }
+    has_root_or_prefix
+}
+
+/// Built-in exclusions applied only when a user indexes an entire drive root
+/// (e.g. `C:\`, `D:\`, `E:\`). Scoped folders and temporary test roots stay untouched.
+pub fn default_drive_root_exclusions(root: &Path) -> Vec<String> {
+    if !is_drive_root(root) {
+        return Vec::new();
+    }
+    [
+        "$RECYCLE.BIN",
+        "System Volume Information",
+        "Recovery",
+        "Config.Msi",
+        "PerfLogs",
+        "pagefile.sys",
+        "hiberfil.sys",
+        "swapfile.sys",
+        "DumpStack.log.tmp",
+        "node_modules",
+        ".git",
+        ".hg",
+        ".svn",
+        "__pycache__",
+        ".pytest_cache",
+        ".mypy_cache",
+        ".next",
+        ".nuxt",
+        ".turbo",
+        ".parcel-cache",
+        ".gradle",
+        "Windows/**",
+        "ProgramData/Package Cache/**",
+        "ProgramData/Microsoft/Windows Defender/**",
+        "ProgramData/USOShared/**",
+        "target/debug",
+        "target/release",
+        "*/target/debug",
+        "*/target/release",
+        "*/.cargo/registry",
+        "*/.cargo/git",
+        "*/.rustup/toolchains",
+        "*/AppData/Local/Temp",
+        "*/AppData/Local/Packages",
+        "*/AppData/Local/Google/Chrome/User Data",
+        "*/AppData/Local/Microsoft/Edge/User Data",
+        "*/AppData/Local/Mozilla/Firefox/Profiles",
+        "*/AppData/Local/Listrun",
+        "*/AppData/Local/com.seelen.seelen-ui/logs",
+        "*/AppData/Local/com.seelen.seelen-ui/cache",
+        "*/AppData/Local/CrashDumps",
+        "*/AppData/Local/D3DSCache",
+        "*/AppData/Local/npm-cache",
+        "*/AppData/Local/pnpm/store",
+        "*/AppData/Local/pip/Cache",
+        "*/AppData/Local/uv/cache",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect()
+}
+
+fn normalize_path_slashes(path: &Path) -> String {
+    let normalized = path.to_string_lossy().replace('\\', "/").to_lowercase();
+    if normalized.len() > 3 {
+        normalized.trim_end_matches('/').to_owned()
+    } else {
+        normalized
+    }
+}
+
+fn is_absolute_pattern(pattern: &str) -> bool {
+    pattern.starts_with('/') || (pattern.len() >= 2 && pattern.as_bytes()[1] == b':')
+}
+
 pub fn is_excluded(root: &Path, path: &Path, patterns: &[String]) -> bool {
-    let relative = path
-        .strip_prefix(root)
-        .unwrap_or(path)
-        .to_string_lossy()
-        .replace('\\', "/");
-    let full = path.to_string_lossy().replace('\\', "/");
-    patterns.iter().any(|pattern| {
-        let pattern = pattern.trim().replace('\\', "/");
-        !pattern.is_empty()
-            && (glob_matches(&pattern.to_lowercase(), &relative.to_lowercase())
-                || glob_matches(&pattern.to_lowercase(), &full.to_lowercase()))
+    let relative = path.strip_prefix(root).ok().map(|rel| {
+        rel.to_string_lossy()
+            .replace('\\', "/")
+            .trim_matches('/')
+            .to_lowercase()
+    });
+    let full = normalize_path_slashes(path);
+    let file_name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().to_lowercase());
+
+    patterns.iter().any(|raw_pattern| {
+        let mut pattern = raw_pattern.trim().replace('\\', "/").to_lowercase();
+        while let Some(stripped) = pattern.strip_prefix("./") {
+            pattern = stripped.to_owned();
+        }
+        if pattern.len() > 3 {
+            pattern = pattern.trim_end_matches('/').to_owned();
+        }
+        if pattern.is_empty() {
+            return false;
+        }
+
+        if !pattern.contains('/') {
+            // Single-segment patterns match any segment strictly inside `root`
+            // (never ancestor directories above `root`).
+            if let Some(rel) = &relative {
+                !rel.is_empty()
+                    && rel
+                        .split('/')
+                        .any(|segment| !segment.is_empty() && glob_matches(&pattern, segment))
+            } else {
+                file_name
+                    .as_deref()
+                    .is_some_and(|name| glob_matches(&pattern, name))
+            }
+        } else {
+            let target = if is_absolute_pattern(&pattern) {
+                full.as_str()
+            } else {
+                let Some(rel) = relative.as_deref().filter(|rel| !rel.is_empty()) else {
+                    return false;
+                };
+                rel
+            };
+            let has_wildcards = pattern.contains('*') || pattern.contains('?');
+            if !has_wildcards {
+                target == pattern
+                    || target
+                        .strip_prefix(pattern.as_str())
+                        .is_some_and(|rest| rest.starts_with('/'))
+            } else if glob_matches(&pattern, target)
+                || glob_matches(&format!("{pattern}/*"), target)
+            {
+                true
+            } else if let Some(base) = pattern
+                .strip_suffix("/**")
+                .or_else(|| pattern.strip_suffix("/*"))
+            {
+                if base.is_empty() {
+                    false
+                } else if !base.contains('*') && !base.contains('?') {
+                    target == base
+                        || target
+                            .strip_prefix(base)
+                            .is_some_and(|rest| rest.starts_with('/'))
+                } else {
+                    glob_matches(base, target) || glob_matches(&format!("{base}/*"), target)
+                }
+            } else {
+                false
+            }
+        }
     })
 }
 
@@ -394,5 +544,66 @@ mod tests {
         let report = scan_files(root.path(), &["build/**".into(), "*.tmp".into()]);
         assert!(report.files.iter().any(|file| file.name == "keep.txt"));
         assert!(!report.files.iter().any(|file| file.name == "drop.txt"));
+    }
+
+    #[test]
+    fn nested_single_segment_and_drive_root_exclusions_work_accurately() {
+        assert!(is_drive_root(Path::new(r"C:\")));
+        assert!(is_drive_root(Path::new(r"D:\")));
+        assert!(!is_drive_root(Path::new(r"C:\Users\dev")));
+        assert!(default_drive_root_exclusions(Path::new(r"C:\Users\dev")).is_empty());
+
+        let drive = Path::new(r"C:\");
+        let defaults = default_drive_root_exclusions(drive);
+        assert!(is_excluded(
+            drive,
+            Path::new(r"C:\projects\web\node_modules\pkg\index.js"),
+            &defaults
+        ));
+        assert!(is_excluded(
+            drive,
+            Path::new(r"C:\projects\repo\.git\HEAD"),
+            &defaults
+        ));
+        assert!(is_excluded(
+            drive,
+            Path::new(r"C:\Windows\WinSxS\foo.dll"),
+            &defaults
+        ));
+        assert!(is_excluded(
+            drive,
+            Path::new(r"C:\Users\admin\AppData\Local\Temp\abc.tmp"),
+            &defaults
+        ));
+        assert!(is_excluded(
+            drive,
+            Path::new(r"C:\Users\admin\AppData\Local\Listrun\listrun.sqlite3-wal"),
+            &defaults
+        ));
+        // Nested source folders named `windows` must stay indexed.
+        assert!(!is_excluded(
+            drive,
+            Path::new(r"C:\projects\app\src\windows\tray.rs"),
+            &defaults
+        ));
+        assert!(!is_excluded(
+            drive,
+            Path::new(r"C:\Users\admin\Documents\notes.md"),
+            &defaults
+        ));
+        // Absolute path exclusion for internal directories.
+        let abs = vec![r"C:\Users\admin\AppData\Local\Listrun".to_owned()];
+        assert!(is_excluded(
+            drive,
+            Path::new(r"C:\Users\admin\AppData\Local\Listrun\listrun.sqlite3"),
+            &abs
+        ));
+        // Single-segment patterns never match ancestors above `root`.
+        let scoped = Path::new(r"C:\Users\admin\AppData\Local\Temp\workspace");
+        assert!(!is_excluded(
+            scoped,
+            &scoped.join("keep.txt"),
+            &["temp".to_owned()]
+        ));
     }
 }

@@ -256,7 +256,7 @@ pub fn add_index_location(
     state.file_index.add_location(&path, &patterns)?;
     let runtime = Arc::clone(&state.file_index);
     std::thread::spawn(move || {
-        if let Err(error) = runtime.start_saved_locations() {
+        if let Err(error) = runtime.rescan_saved_locations() {
             tracing::warn!(kind = error.kind(), message = %error, "file index refresh failed");
         }
     });
@@ -267,7 +267,7 @@ pub fn add_index_location(
 pub fn rescan_file_index(state: State<'_, AppState>) -> AppResult<usize> {
     let runtime = Arc::clone(&state.file_index);
     std::thread::spawn(move || {
-        if let Err(error) = runtime.start_saved_locations() {
+        if let Err(error) = runtime.rescan_saved_locations() {
             tracing::warn!(kind = error.kind(), message = %error, "file index refresh failed");
         }
     });
@@ -287,7 +287,7 @@ pub fn set_index_location_enabled(
     crate::db::set_location_enabled(&connection, id, enabled)?;
     let runtime = Arc::clone(&state.file_index);
     std::thread::spawn(move || {
-        if let Err(error) = runtime.start_saved_locations() {
+        if let Err(error) = runtime.rescan_saved_locations() {
             tracing::warn!(kind = error.kind(), message = %error, "file watcher refresh failed");
         }
     });
@@ -309,7 +309,7 @@ pub fn update_index_location_exclusions(
     }
     let runtime = Arc::clone(&state.file_index);
     std::thread::spawn(move || {
-        if let Err(error) = runtime.start_saved_locations() {
+        if let Err(error) = runtime.rescan_saved_locations() {
             tracing::warn!(kind = error.kind(), message = %error, "file watcher exclusion refresh failed");
         }
     });
