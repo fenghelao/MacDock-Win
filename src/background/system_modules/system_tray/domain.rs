@@ -52,30 +52,142 @@ pub struct TrayIconConfig {
 }
 
 impl TrayIconConfig {
-    /// Persistent key of an icon, the same as the shell uses to remember it: its guid, or the
-    /// executable that registered it plus its uid. Every instance of a multi-instance app
-    /// shares the key (and so its settings).
+    /// Persistent key of an icon, normalized so versioned install folders (e.g. Feishu,
+    /// Electron `app-x.y.z`, DingTalk `current_new`, WPS `x.y.z`) and bundled `listrun.exe`
+    /// keep their pinned state across updates.
     pub fn key_for(
         executable_path: &Path,
         uid: Option<u32>,
         guid: Option<uuid::Uuid>,
     ) -> Option<String> {
         if let Some(guid) = guid {
-            return Some(guid.to_string());
+            return Some(guid.to_string().to_lowercase());
         }
         let uid = uid?;
-        if executable_path.as_os_str().is_empty() {
-            return None;
-        }
-        Some(format!(
-            "{}::{uid}",
-            executable_path.to_string_lossy().to_lowercase()
-        ))
+        let exe = normalize_tray_executable(executable_path)?;
+        Some(format!("{exe}::{uid}"))
     }
 
     pub fn key_of(icon: &SysTrayIcon) -> Option<String> {
         Self::key_for(&icon.executable_path, icon.uid, icon.guid)
     }
+}
+
+/// Normalizes an executable path for persistent tray-icon pinning keys.
+pub fn normalize_tray_executable(path: &Path) -> Option<String> {
+    let raw = path.to_string_lossy().to_lowercase().replace('/', "\\");
+    let stripped = if let Some(rest) = raw.strip_prefix(r"\\?\unc\") {
+        format!(r"\\{rest}")
+    } else if let Some(rest) = raw.strip_prefix(r"\\?\") {
+        rest.to_string()
+    } else {
+        raw
+    };
+    let trimmed = stripped.trim_end_matches('\\');
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    let is_unc = trimmed.starts_with(r"\\");
+    let parts: Vec<&str> = trimmed
+        .trim_start_matches('\\')
+        .split('\\')
+        .filter(|part| !part.is_empty())
+        .collect();
+    if parts.is_empty() {
+        return None;
+    }
+
+    let file_name = *parts.last()?;
+    if file_name == "listrun.exe" {
+        return Some("listrun.exe".to_string());
+    }
+
+    if parts.len() == 1 {
+        return Some(file_name.to_string());
+    }
+
+    let mut normalized: Vec<&str> = Vec::with_capacity(parts.len());
+    normalized.push(parts[0]);
+    for &segment in &parts[1..(parts.len() - 1)] {
+        if is_versioned_app_dir(segment) {
+            normalized.push("app");
+        } else if segment == "current_new" && normalized.last() == Some(&"main") {
+            normalized.push("current");
+        } else if is_pure_dotted_version(segment) {
+            continue;
+        } else {
+            normalized.push(segment);
+        }
+    }
+    normalized.push(file_name);
+
+    let joined = normalized.join("\\");
+    if is_unc {
+        Some(format!(r"\\{joined}"))
+    } else {
+        Some(joined)
+    }
+}
+
+fn is_versioned_app_dir(segment: &str) -> bool {
+    let rest = segment
+        .strip_prefix("app.")
+        .or_else(|| segment.strip_prefix("app-"));
+    let Some(rest) = rest else {
+        return false;
+    };
+    let rest = rest.strip_prefix('v').unwrap_or(rest);
+    rest.as_bytes()
+        .first()
+        .is_some_and(|byte| byte.is_ascii_digit())
+}
+
+fn is_pure_dotted_version(segment: &str) -> bool {
+    segment.contains('.')
+        && segment
+            .split('.')
+            .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()))
+}
+
+/// Normalizes a persisted tray-icon config key (`<exe>::<uid>` or `<guid>`).
+pub fn normalize_config_key(raw_key: &str) -> String {
+    if let Some((exe, uid)) = raw_key.rsplit_once("::")
+        && !uid.is_empty()
+        && uid.chars().all(|c| c.is_ascii_digit())
+        && let Some(norm_exe) = normalize_tray_executable(Path::new(exe))
+    {
+        return format!("{norm_exe}::{uid}");
+    }
+    raw_key.trim().to_lowercase()
+}
+
+/// Normalizes and deduplicates persisted tray-icon configs in place.
+/// Returns `true` when any key changed or duplicate entries were merged.
+pub fn normalize_configs(configs: &mut Vec<TrayIconConfig>) -> bool {
+    let mut changed = false;
+    let mut merged: Vec<TrayIconConfig> = Vec::with_capacity(configs.len());
+    let mut index_by_key: HashMap<String, usize> = HashMap::with_capacity(configs.len());
+
+    for config in configs.drain(..) {
+        let key = normalize_config_key(&config.key);
+        if key != config.key {
+            changed = true;
+        }
+        if let Some(&existing_index) = index_by_key.get(&key) {
+            merged[existing_index].is_promoted |= config.is_promoted;
+            changed = true;
+        } else {
+            index_by_key.insert(key.clone(), merged.len());
+            merged.push(TrayIconConfig {
+                key,
+                is_promoted: config.is_promoted,
+            });
+        }
+    }
+
+    *configs = merged;
+    changed
 }
 
 /// Applies the user settings over the icons: sets their key and pinned state, and sorts them
@@ -258,5 +370,90 @@ mod tests {
         let mut list = configs(&[("a", false), ("b", false)]);
         reorder_configs(&mut list, &keys(&["x", "a"]));
         assert_eq!(list, configs(&[("x", false), ("b", false), ("a", false)]));
+    }
+
+    #[test]
+    fn normalizes_versioned_app_dirs_and_listrun_keys() {
+        assert_eq!(
+            TrayIconConfig::key_for(
+                Path::new(
+                    r"C:\Users\Admin\AppData\Local\Feishu\app.20261222-032044-238Z\Feishu.exe"
+                ),
+                Some(1000),
+                None,
+            ),
+            Some(r"c:\users\admin\appdata\local\feishu\app\feishu.exe::1000".to_string())
+        );
+        assert_eq!(
+            TrayIconConfig::key_for(
+                Path::new(
+                    r"C:\Users\Admin\AppData\Local\AnthropicClaude\app-19.39161.4\claude.exe"
+                ),
+                Some(3),
+                None,
+            ),
+            Some(r"c:\users\admin\appdata\local\anthropicclaude\app\claude.exe::3".to_string())
+        );
+        assert_eq!(
+            TrayIconConfig::key_for(
+                Path::new(r"C:\Program Files (x86)\DingDing\main\current_new\DingTalk.exe"),
+                Some(1000),
+                None,
+            ),
+            Some(r"c:\program files (x86)\dingding\main\current\dingtalk.exe::1000".to_string())
+        );
+        assert_eq!(
+            TrayIconConfig::key_for(
+                Path::new(
+                    r"D:\Program Files (x86)\WPS Office\12.1.0.29681\office6\wpscloudsvr.exe"
+                ),
+                Some(0),
+                None,
+            ),
+            Some(r"d:\program files (x86)\wps office\office6\wpscloudsvr.exe::0".to_string())
+        );
+        assert_eq!(
+            TrayIconConfig::key_for(
+                Path::new(r"D:\Program Files\ListRun\listrun.exe"),
+                Some(2),
+                None
+            ),
+            Some("listrun.exe::2".to_string())
+        );
+        assert_eq!(
+            TrayIconConfig::key_for(
+                Path::new(r"C:\Program Files\fenghelao\MacDock-Win\listrun.exe"),
+                Some(2),
+                None,
+            ),
+            Some("listrun.exe::2".to_string())
+        );
+    }
+
+    #[test]
+    fn normalize_configs_merges_duplicates_preserving_slot_and_pin_state() {
+        let mut list = configs(&[
+            (
+                r"C:\Users\Admin\AppData\Local\AnthropicClaude\app-1.0.0\claude.exe::3",
+                false,
+            ),
+            (r"D:\Program Files\Weixin\Weixin.exe::0", true),
+            (
+                r"C:\Users\Admin\AppData\Local\AnthropicClaude\app-2.0.0\claude.exe::3",
+                true,
+            ),
+        ]);
+        assert!(normalize_configs(&mut list));
+        assert_eq!(
+            list,
+            configs(&[
+                (
+                    r"c:\users\admin\appdata\local\anthropicclaude\app\claude.exe::3",
+                    true
+                ),
+                (r"d:\program files\weixin\weixin.exe::0", true),
+            ])
+        );
+        assert!(!normalize_configs(&mut list));
     }
 }

@@ -27,13 +27,21 @@ try {
     Invoke-BuildStep 'npm.cmd' @('run', 'build:ui', '--', '--production')
     $env:TAURI_CONFIG = $null
     Invoke-BuildStep 'cargo' @('build', '--locked', '-p', 'listrun', '--features', 'listrun/desktop-preview')
+    (Get-Item -LiteralPath 'src\static').LastWriteTime = Get-Date
     $env:TAURI_CONFIG = Get-Content -LiteralPath $previewConfig -Raw
     Invoke-BuildStep 'cargo' @('build', '--locked', '-p', 'seelen-ui', '-p', 'sluhk', '--features', 'seelen-ui/desktop-preview')
-    Invoke-BuildStep 'npx.cmd' @(
-        '--no-install', 'tauri', 'bundle', '--debug', '--ci', '--no-sign',
-        '--no-binary-patching', '--bundles', 'nsis', '--config', $previewConfig,
-        '--features', 'desktop-preview'
-    )
+    $tauriCli = Join-Path $repo 'node_modules\.bin\tauri.cmd'
+    Push-Location (Join-Path $repo 'src')
+    try {
+        Invoke-BuildStep $tauriCli @(
+            'bundle', '--debug', '--ci', '--no-sign',
+            '--no-binary-patching', '--bundles', 'nsis', '--config', $previewConfig,
+            '--features', 'desktop-preview'
+        )
+    }
+    finally {
+        Pop-Location
+    }
 
     $version = (Get-Content -LiteralPath 'package.json' -Raw | ConvertFrom-Json).version
     $installer = Get-Item -LiteralPath "target\debug\bundle\nsis\MacDock-Win_${version}_x64-setup.exe"

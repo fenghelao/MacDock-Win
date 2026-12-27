@@ -55,7 +55,12 @@ impl SystemTrayManager {
     /// Stored settings, imported from the OS the first time.
     fn load_configs(&self) -> Vec<TrayIconConfig> {
         match storage::load() {
-            Ok(Some(configs)) => return configs,
+            Ok(Some(mut configs)) => {
+                if super::domain::normalize_configs(&mut configs) {
+                    storage::save(&configs).log_error();
+                }
+                return configs;
+            }
             Ok(None) => {}
             Err(err) => {
                 log::error!("Failed to read the tray icons settings: {err}");
