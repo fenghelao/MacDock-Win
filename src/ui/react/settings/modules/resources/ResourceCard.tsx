@@ -1,6 +1,5 @@
 import { invoke, SeelenCommand } from "@seelen-ui/lib";
 import type {
-  Resource,
   ResourceId,
   ResourceKind,
   ResourceMetadata,
@@ -13,7 +12,6 @@ import { cx } from "libs/ui/react/utils/styling.ts";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { Button, Flex, Input, Popconfirm, Tooltip } from "antd";
 import type { ComponentChildren } from "preact";
-import { useEffect, useState } from "preact/hooks";
 import { useTranslation } from "react-i18next";
 
 import { SettingsGroup, SettingsOption } from "../../components/SettingsBox/index.tsx";
@@ -36,26 +34,9 @@ interface ResourceCardProps {
 }
 
 export function ResourceCard({ resource, kind, actions, body }: ResourceCardProps) {
-  const [hasUpdate, setHasUpdate] = useState(false);
   const isCorrupted = kind === "Wallpaper" && $corruptedWallpapers.value.has(resource.id);
 
   const { t } = useTranslation();
-
-  useEffect(() => {
-    async function checkUpdate() {
-      if (resource.id.startsWith("@")) {
-        return;
-      }
-
-      const res = await fetch(`https://product.seelen.io/resource/${resource.id}`);
-      const remoteResource: Resource = await res.json();
-      const lastUpdateRelease = new Date(remoteResource.updatedAt);
-      const writtenAt = new Date(resource.metadata.writtenAt);
-      setHasUpdate(lastUpdateRelease > writtenAt);
-    }
-
-    checkUpdate();
-  }, []);
 
   const [major = 0, minor = 0, patch = 0] = EnvConfig.version.split(".").map(Number);
   const [majorTarget = 0, minorTarget = 0, patchTarget = 0] = resource.metadata.appTargetVersion || [];
@@ -99,30 +80,6 @@ export function ResourceCard({ resource, kind, actions, body }: ResourceCardProp
         <ResourceText className={cs.title} text={resource.metadata.displayName} />
 
         <div className={cs.actionsTop}>
-          {!resource.id.startsWith("@") && !hasUpdate && (
-            <Tooltip title={t("resources.see_on_website")}>
-              <Button
-                type="link"
-                href={`https://seelen.io/resources/${compressUuid(resource.id)}`}
-                target="_blank"
-              >
-                <Icon iconName="TbWorldShare" />
-              </Button>
-            </Tooltip>
-          )}
-
-          {hasUpdate && (
-            <Tooltip title={t("resources.has_update")} placement="left">
-              <Button
-                type="link"
-                href={`https://seelen.io/resources/${compressUuid(resource.id)}?update`}
-                target="_blank"
-              >
-                <Icon iconName="MdUpdate" />
-              </Button>
-            </Tooltip>
-          )}
-
           {actions}
         </div>
       </div>
@@ -223,7 +180,7 @@ export function resolveDisplayName(name: IResourceText | undefined, language: st
 }
 
 interface ResourceListHeaderProps {
-  discoverUrl: string;
+  discoverUrl?: string;
   search: string;
   onSearch: (v: string) => void;
   children?: ComponentChildren;
@@ -248,24 +205,15 @@ export function ResourceListHeader({
         />
       </Flex>
 
-      <SettingsOption>
-        <span>{t("resources.discover")}:</span>
-        <Button href={discoverUrl} target="_blank" type="link">
-          {discoverUrl}
-        </Button>
-      </SettingsOption>
+      {discoverUrl && (
+        <SettingsOption>
+          <span>{t("resources.discover")}:</span>
+          <Button href={discoverUrl} target="_blank" type="link">
+            {discoverUrl}
+          </Button>
+        </SettingsOption>
+      )}
       {children}
     </SettingsGroup>
   );
-}
-
-export function compressUuid(uuid: string): string {
-  let hex = uuid.replace(/-/g, "");
-  let data = String.fromCharCode.apply(
-    null,
-    hex.match(/\w{2}/g)!.map(function (a) {
-      return parseInt(a, 16);
-    }),
-  );
-  return btoa(data).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
 }

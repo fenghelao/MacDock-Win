@@ -90,7 +90,6 @@ export function AllWallpapersView() {
   return (
     <>
       <ResourceListHeader
-        discoverUrl="https://seelen.io/resources/s?category=Wallpaper"
         search={search}
         onSearch={setSearch}
       >

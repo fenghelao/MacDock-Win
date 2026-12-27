@@ -27,11 +27,11 @@ impl ServiceSubcommands {
 
 pub fn get_cli() -> Command {
     Command::new(SERVICE_DISPLAY_NAME)
-        .author("eythaann")
-        .about("Seelen Command Line Interface.")
-        .long_about("Seelen Command Line Interface.")
+        .author("fenghelao")
+        .about("MacDock-Win Command Line Interface.")
+        .long_about("MacDock-Win Command Line Interface.")
         .before_help("")
-        .after_help("To read more about Seelen visit https://github.com/eythaann/seelen-ui.git")
+        .after_help("Project repository: https://github.com/fenghelao/MacDock-Win")
         .subcommands([
             Command::new(ServiceSubcommands::INSTALL)
                 .about("Installs or repairs the service (elevation required)."),

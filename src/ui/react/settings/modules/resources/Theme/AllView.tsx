@@ -74,7 +74,6 @@ export function ThemesView() {
   return (
     <>
       <ResourceListHeader
-        discoverUrl="https://seelen.io/resources/s?category=Theme"
         search={search}
         onSearch={setSearch}
       />

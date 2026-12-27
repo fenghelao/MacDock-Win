@@ -44,7 +44,6 @@ export function PluginsView() {
   return (
     <>
       <ResourceListHeader
-        discoverUrl="https://seelen.io/resources/s?category=Plugin"
         search={search}
         onSearch={setSearch}
       />

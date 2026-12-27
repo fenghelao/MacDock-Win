@@ -12,7 +12,6 @@ import { RouteIcons, RoutePath } from "./routes.tsx";
 import cs from "./index.module.css";
 import { resourcesWithUpdate, themes, widgets } from "../../state/resources.ts";
 import { settings } from "../../state/mod.ts";
-import { session } from "../../state/session.ts";
 
 export const Navigation = memo(() => {
   const [collapsed, setCollapsed] = useState(false);
@@ -117,7 +116,7 @@ export const Navigation = memo(() => {
       </div>
 
       <div className={cs.footer}>
-        <SessionAvatar collapsed={collapsed} isActive={location.pathname === RoutePath.Extras} />
+        {Mapper(RoutePath.Extras)}
       </div>
     </div>
   );
@@ -146,57 +145,6 @@ const Item = ({ route, icon, label, isActive, collapsed, badge }: ItemProps) => 
           {badge && <span className={cs.badge} />}
         </div>
         <span className={cs.label}>{label}</span>
-      </NavLink>
-    </Tooltip>
-  );
-};
-
-interface SessionAvatarProps {
-  collapsed: boolean;
-  isActive: boolean;
-}
-
-const SessionAvatar = ({ collapsed, isActive }: SessionAvatarProps) => {
-  const { t } = useTranslation();
-  const currentSession = session.value;
-
-  const displayName = currentSession?.displayName || currentSession?.username;
-  const avatarLetter = displayName?.[0]?.toUpperCase();
-
-  const icon = (
-    <div className={cs.sessionAvatar}>
-      {currentSession?.avatar ? <img src={currentSession.avatar} alt="avatar" /> : (
-        avatarLetter || <Icon iconName="LuUserRound" />
-      )}
-    </div>
-  );
-
-  return (
-    <Tooltip
-      placement="right"
-      title={collapsed ? `${t("header.labels.session")} & ${t("header.labels.extras")}` : null}
-    >
-      <NavLink
-        to={RoutePath.Extras}
-        className={cx(cs.sessionItem, {
-          [cs.active!]: isActive,
-        })}
-      >
-        {icon}
-
-        {currentSession
-          ? (
-            <div className={cs.sessionInfo}>
-              <span className={cs.label}>{displayName}</span>
-              <span className={cs.email}>{currentSession.email}</span>
-            </div>
-          )
-          : (
-            <div className={cs.sessionInfo}>
-              <span className={cs.label}>{t("header.labels.session")}</span>
-              <span className={cs.email}>& {t("header.labels.extras")}</span>
-            </div>
-          )}
       </NavLink>
     </Tooltip>
   );

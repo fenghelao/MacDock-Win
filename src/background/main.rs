@@ -41,7 +41,6 @@ use cli::{SelfPipe, ServicePipe, handle_console_client};
 use error::Result;
 use logger::SeelenLogger;
 use platform::info::{is_running_as_appx, was_installed_using_msix};
-use session::SessionManager;
 use slu_ipc::messages::SvcAction;
 use tauri_handlers::register_invoke_handler;
 use tauri_plugins::register_plugins;
@@ -137,12 +136,6 @@ async fn setup(app_handle: &tauri::AppHandle<tauri::Wry>) -> Result<()> {
     if !ServicePipe::is_running() {
         ServicePipe::start_service().await?;
     }
-
-    // Pre-warm SessionManager early so its PasswordVault decryption (~1s) overlaps
-    // with the integrity checks instead of running during the startup critical path.
-    std::thread::spawn(|| {
-        let _ = SessionManager::instance();
-    });
 
     if let Err(err) = utils::integrity::validate_webview_runtime() {
         match err {

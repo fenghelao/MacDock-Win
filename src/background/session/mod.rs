@@ -2,7 +2,6 @@
 //! `crate::platform::session`, which is the OS user session.
 
 mod application;
-mod domain;
 
 use std::sync::Once;
 

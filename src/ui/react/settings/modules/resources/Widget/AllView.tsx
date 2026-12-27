@@ -58,7 +58,6 @@ export function WidgetsView() {
   return (
     <>
       <ResourceListHeader
-        discoverUrl="https://seelen.io/resources/s?category=Widget"
         search={search}
         onSearch={setSearch}
       />

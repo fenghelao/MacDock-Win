@@ -155,14 +155,14 @@ pub fn get_activity() -> Activity<'static> {
         .assets(
             Assets::new()
                 .large_image("app_logo")
-                .large_text("Seelen UI")
+                .large_text("MacDock-Win")
                 .small_image("seelen_corp_logo2")
-                .small_text("Made by Seelen Corp."),
+                .small_text("MacDock-Win"),
         )
         .timestamps(Timestamps::new().start(*START_TIME))
         .party(Party::new().id("seelen-ui-party").size([10, 10]))
-        .buttons(vec![
-            Button::new("🚀 Download Now!", "https://seelen.io/apps/seelen-ui"),
-            Button::new("🐦‍⬛ Seelen Network", "https://discord.seelen.io"),
-        ])
+        .buttons(vec![Button::new(
+            "MacDock-Win on GitHub",
+            "https://github.com/fenghelao/MacDock-Win",
+        )])
 }

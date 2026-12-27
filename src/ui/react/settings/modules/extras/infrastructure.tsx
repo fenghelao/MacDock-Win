@@ -1,28 +1,15 @@
 import { invoke, SeelenCommand } from "@seelen-ui/lib";
 import { Icon } from "libs/ui/react/components/Icon/index.tsx";
-import { Button, Select, Switch, Tooltip } from "antd";
+import { Button, Switch, Tooltip } from "antd";
 import { useTranslation } from "react-i18next";
 
 import { EnvConfig } from "../shared/config/infra.ts";
 import { DesktopDiagnostics } from "./DesktopDiagnostics.tsx";
 import cs from "./infra.module.css";
 
-import {
-  $backupStatus,
-  getBackupSyncEnabled,
-  getDrpc,
-  getStreamingMode,
-  getUpdaterSettings,
-  patchUpdaterSettings,
-  setBackupSyncEnabled,
-  setDrpc,
-  setStreamingMode,
-} from "./application.ts";
+import { getDrpc, getStreamingMode, setDrpc, setStreamingMode } from "./application.ts";
 
 import { SettingsGroup, SettingsOption, SettingsSubGroup } from "../../components/SettingsBox/index.tsx";
-import { UpdateChannel } from "@seelen-ui/lib/types";
-import { SessionView } from "./session/infra.tsx";
-import { session } from "../../state/session.ts";
 
 const [isDevMode, isMsixBuild, isFixed] = await Promise.all([
   invoke(SeelenCommand.IsDevMode),
@@ -33,9 +20,6 @@ const [isDevMode, isMsixBuild, isFixed] = await Promise.all([
 export function Information() {
   const drpc = getDrpc();
   const streamingMode = getStreamingMode();
-  const updaterSettings = getUpdaterSettings();
-  const backupSyncEnabled = getBackupSyncEnabled();
-  const backupStatus = $backupStatus.value;
 
   const { t } = useTranslation();
 
@@ -47,24 +31,8 @@ export function Information() {
     setStreamingMode(value);
   }
 
-  function onChangeUpdateChannel(channel: UpdateChannel) {
-    patchUpdaterSettings({ channel });
-  }
-
-  function onToggleBackupSync(value: boolean) {
-    setBackupSyncEnabled(value);
-  }
-
-  const lastSyncLabel = backupStatus.lastSync
-    ? new Date(backupStatus.lastSync).toLocaleString()
-    : t("extras.backup_never_synced");
-
   return (
     <div className={cs.info}>
-      <div className={cs.sessionContainer}>
-        <SessionView />
-      </div>
-
       <SettingsGroup>
         <SettingsSubGroup label="MacDock-Win">
           <SettingsOption
@@ -76,45 +44,10 @@ export function Information() {
               </span>
             }
           />
-
-          {!isFixed && !isMsixBuild && (
-            <SettingsOption
-              label={t("update.channel")}
-              action={
-                <Select
-                  value={updaterSettings.channel}
-                  onChange={onChangeUpdateChannel}
-                  options={Object.values(UpdateChannel).map((c) => ({
-                    value: c,
-                    label: c,
-                  }))}
-                />
-              }
-            />
-          )}
         </SettingsSubGroup>
       </SettingsGroup>
 
       <DesktopDiagnostics />
-
-      {session.value && (
-        <SettingsGroup>
-          <SettingsSubGroup
-            label={
-              <SettingsOption
-                label={t("extras.backup_group")}
-                action={<span className={cs.version}>{lastSyncLabel}</span>}
-              />
-            }
-          >
-            <SettingsOption
-              label={t("extras.backup_sync")}
-              description={t("extras.backup_sync_description")}
-              action={<Switch value={backupSyncEnabled} onChange={onToggleBackupSync} />}
-            />
-          </SettingsSubGroup>
-        </SettingsGroup>
-      )}
 
       <SettingsGroup>
         <SettingsOption
