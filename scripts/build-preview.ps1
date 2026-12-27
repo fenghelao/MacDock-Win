@@ -31,7 +31,9 @@ try {
     # cargo check/clippy/test incremental caches stay intact.
     $env:CARGO_TARGET_DIR = $previewTargetDir
     $env:CARGO_BUILD_TARGET = $null
-    $env:CARGO_NET_OFFLINE = 'true'
+    if ([string]::IsNullOrEmpty($previousOffline)) {
+        $env:CARGO_NET_OFFLINE = if ($env:CI -eq 'true') { 'false' } else { 'true' }
+    }
     $env:CARGO_PROFILE_DEV_OPT_LEVEL = '2'
     $env:CARGO_PROFILE_DEV_DEBUG = 'none'
     $env:CARGO_PROFILE_DEV_STRIP = 'debuginfo'
