@@ -154,10 +154,16 @@ pub fn set_foreground(hwnd: isize) -> Result<(), String> {
         return Ok(());
     }
 
+    if foreground.is_invalid() {
+        return Ok(());
+    }
+
     // https://stackoverflow.com/questions/10740346/setforegroundwindow-only-working-while-visual-studio-is-open
-    simulate_alt_tap().map_err(|e| format!("Failed to simulate alt tap: {e}"))?;
+    // UIPI blocks SendInput when an elevated window is active; tolerate it instead of emitting error noise.
+    let alt_ok = simulate_alt_tap().is_ok();
+    let _ = unsafe { BringWindowToTop(target_hwnd) };
     let _ = unsafe { SetForegroundWindow(target_hwnd) };
-    if wait_until_foreground(target_hwnd, 10) {
+    if wait_until_foreground(target_hwnd, 10) || !alt_ok {
         return Ok(());
     }
 

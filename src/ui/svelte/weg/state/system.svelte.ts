@@ -1,12 +1,23 @@
-import { SeelenWegSide } from "@seelen-ui/lib/types";
+import { type PhysicalMonitor, SeelenWegSide } from "@seelen-ui/lib/types";
 import { currentMonitorId, monitors, mousePos } from "./getters.svelte.ts";
 
-const _currentMonitor = $derived.by(() => {
-  const monitor = monitors.value.find((m) => m.id === currentMonitorId);
-  if (!monitor) {
-    throw new Error("Current monitor not found");
+let lastMonitor: PhysicalMonitor | undefined;
+
+const _currentMonitor = $derived.by((): PhysicalMonitor => {
+  const found = monitors.value.find((m) => m.id === currentMonitorId);
+  if (found) {
+    lastMonitor = found;
+    return found;
   }
-  return monitor;
+  if (lastMonitor) return lastMonitor;
+  if (monitors.value[0]) return monitors.value[0];
+  return {
+    id: currentMonitorId,
+    name: "",
+    rect: { left: 0, top: 0, right: 1920, bottom: 1080 },
+    scaleFactor: 1,
+    isPrimary: true,
+  } as PhysicalMonitor;
 });
 
 const THRESHOLD = 2;

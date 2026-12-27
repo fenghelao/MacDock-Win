@@ -1,5 +1,5 @@
 import { type AllSeelenCommandReturns, invoke, SeelenCommand } from "@seelen-ui/lib";
-import { FancyToolbarSide } from "@seelen-ui/lib/types";
+import { FancyToolbarSide, type PhysicalMonitor } from "@seelen-ui/lib/types";
 import { currentMonitorId, monitors, mousePos, virtualDesktop } from "./getters.svelte.ts";
 
 export { virtualDesktop };
@@ -7,13 +7,23 @@ export { virtualDesktop };
 const CASE_FAN_REFRESH_MS = 3_000;
 type CaseFanStatus = AllSeelenCommandReturns[SeelenCommand.GetCaseFanStatus];
 let caseFanStatus = $state.raw<CaseFanStatus | null>(null);
+let lastMonitor: PhysicalMonitor | undefined;
 
-const _currentMonitor = $derived.by(() => {
-  const monitor = monitors.value.find((m) => m.id === currentMonitorId);
-  if (!monitor) {
-    throw new Error("Current monitor not found");
+const _currentMonitor = $derived.by((): PhysicalMonitor => {
+  const found = monitors.value.find((m) => m.id === currentMonitorId);
+  if (found) {
+    lastMonitor = found;
+    return found;
   }
-  return monitor;
+  if (lastMonitor) return lastMonitor;
+  if (monitors.value[0]) return monitors.value[0];
+  return {
+    id: currentMonitorId,
+    name: "",
+    rect: { left: 0, top: 0, right: 1920, bottom: 1080 },
+    scaleFactor: 1,
+    isPrimary: true,
+  } as PhysicalMonitor;
 });
 
 const THRESHOLD = 2;

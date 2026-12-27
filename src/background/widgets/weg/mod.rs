@@ -44,6 +44,7 @@ impl SeelenWeg {
             let mut interval = tokio::time::interval(TASKBAR_CHECK_INTERVAL);
             interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             let mut replaced = None;
+            let mut logged_ipc_warning = false;
             let mut next_visibility_check = tokio::time::Instant::now();
             loop {
                 interval.tick().await;
@@ -68,9 +69,25 @@ impl SeelenWeg {
                     continue;
                 };
                 match ServiceIpc::send(action).await {
-                    Ok(()) => replaced = Some(ready),
+                    Ok(()) => {
+                        replaced = Some(ready);
+                        logged_ipc_warning = false;
+                    }
                     Err(error) => {
-                        log::warn!("Failed to update Windows taskbar visibility: {error}")
+                        if TASKBAR_MONITOR_STOPPED.load(Ordering::Acquire)
+                            || !ServicePipe::is_running()
+                        {
+                            log::debug!(
+                                "Skipping taskbar visibility update while service pipe is unavailable: {error}"
+                            );
+                        } else if !logged_ipc_warning {
+                            log::warn!("Failed to update Windows taskbar visibility: {error}");
+                            logged_ipc_warning = true;
+                        } else {
+                            log::debug!(
+                                "Failed to update Windows taskbar visibility (repeated): {error}"
+                            );
+                        }
                     }
                 }
             }

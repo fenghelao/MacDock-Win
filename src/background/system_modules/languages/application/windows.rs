@@ -172,17 +172,24 @@ impl Tsf {
 
     fn get_ime_state() -> Result<ImeState> {
         unsafe {
-            let ime_hwnd = ImmGetDefaultIMEWnd(WindowsApi::get_foreground_window());
+            let fg = WindowsApi::get_foreground_window();
+            if fg.is_invalid() {
+                return Ok(ImeState::default());
+            }
+            let ime_hwnd = ImmGetDefaultIMEWnd(fg);
             if ime_hwnd.is_invalid() {
-                return Err("failed to get default IME window".into());
+                return Ok(ImeState::default());
             }
 
             let open =
-                WindowsApi::send_message(ime_hwnd, WM_IME_CONTROL, IMC_GETOPENSTATUS as _, 0)?;
+                WindowsApi::send_message(ime_hwnd, WM_IME_CONTROL, IMC_GETOPENSTATUS as _, 0)
+                    .unwrap_or(0);
             let conversion =
-                WindowsApi::send_message(ime_hwnd, WM_IME_CONTROL, IMC_GETCONVERSIONMODE as _, 0)?;
+                WindowsApi::send_message(ime_hwnd, WM_IME_CONTROL, IMC_GETCONVERSIONMODE as _, 0)
+                    .unwrap_or(0);
             let sentence =
-                WindowsApi::send_message(ime_hwnd, WM_IME_CONTROL, IMC_GETSENTENCEMODE as _, 0)?;
+                WindowsApi::send_message(ime_hwnd, WM_IME_CONTROL, IMC_GETSENTENCEMODE as _, 0)
+                    .unwrap_or(0);
 
             let open = open != 0;
             let conversion = IME_CONVERSION_MODE(conversion as _);

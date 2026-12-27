@@ -79,11 +79,16 @@ $effect.root(() => {
 // =================================================
 
 const monitorId = Widget.getCurrent().decoded.monitorId!;
+let lastMonitor: (typeof monitors.value)[number] | undefined;
 
 const widgetRect = $derived.by(() => {
-  const monitor = monitors.value.find((m) => m.id === monitorId);
+  const found = monitors.value.find((m) => m.id === monitorId);
+  if (found) {
+    lastMonitor = found;
+  }
+  const monitor = found ?? lastMonitor ?? monitors.value[0];
   if (!monitor) {
-    throw new Error("Current monitor not found");
+    return { left: 0, top: 0, right: 1920, bottom: 1080 };
   }
 
   const rect = { ...monitor.rect };
