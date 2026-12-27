@@ -1,16 +1,23 @@
 /* MacDock-Win: macOS-inspired translucent top menu bar */
 
 .ft-bar {
-  background-color: oklch(from var(--slu-std-bg-color) l c h / 0.68);
-  box-shadow: inset 0 -1px 0 oklch(from var(--slu-std-fg-color) l c h / 0.1);
+  background-color: oklch(from var(--slu-std-bg-color) l c h / 0.74);
+  box-shadow:
+    inset 0 1px 0 oklch(from var(--slu-std-fg-color) l c h / 0.14),
+    inset 0 -1px 0 oklch(from var(--slu-std-fg-color) l c h / 0.12);
 
   &[data-has-margin="true"] {
     border-radius: 12px;
-    box-shadow: inset 0 1px 0 oklch(from var(--slu-std-fg-color) l c h / 0.12), var(--shadow-s);
+    box-shadow:
+      inset 0 1px 0 oklch(from var(--slu-std-fg-color) l c h / 0.18),
+      inset 0 0 0 1px oklch(from var(--slu-std-fg-color) l c h / 0.1),
+      var(--shadow-s);
   }
 }
 
 .ft-bar-item {
+  text-shadow: 0 1px 1px oklch(0 0 0 / 0.18);
+
   &.ft-bar-item-clickable {
     border-radius: 6px;
     transition: background-color 140ms ease;
@@ -22,5 +29,10 @@
     &:active {
       background-color: var(--slu-std-ui-pressed-overlay);
     }
+  }
+
+  .ft-bar-item-content button {
+    border-radius: 6px;
+    transition: background-color 140ms ease;
   }
 }
