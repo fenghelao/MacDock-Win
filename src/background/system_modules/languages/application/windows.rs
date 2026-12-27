@@ -63,33 +63,53 @@ impl LanguagesSystem for WindowsLanguages {
     {
         spawn_named_thread("Input Profile Monitor", move || {
             let mut hkl = Tsf::get_active_hkl();
-            let mut active_tip = Tsf::get_active_tip().unwrap_or_default();
             let mut ime = Tsf::get_ime_state().unwrap_or_default();
 
-            loop {
-                std::thread::sleep(POLL_INTERVAL);
-                if !crate::platform::session::is_interactive() {
-                    continue;
-                }
+            let _ = Com::run_with_context::<_, (), AppError>(|| {
+                let mut profile_mgr = Tsf::tsf_profile_mgr().ok();
+                let mut read_active_tip = || -> String {
+                    if profile_mgr.is_none() {
+                        profile_mgr = Tsf::tsf_profile_mgr().ok();
+                    }
+                    let Some(mgr) = profile_mgr.as_ref() else {
+                        return String::new();
+                    };
+                    match Tsf::active_tip_with_mgr(mgr) {
+                        Ok(tip) => tip,
+                        Err(_) => {
+                            profile_mgr = None;
+                            String::new()
+                        }
+                    }
+                };
 
-                let current_tip = Tsf::get_active_tip().unwrap_or_default();
-                let current_hkl = Tsf::get_active_hkl();
-                if hkl != current_hkl || active_tip != current_tip {
-                    log::debug!(
-                        "Language changed: {hkl:?} -> {current_hkl:?} | {active_tip} -> {current_tip}"
-                    );
-                    active_tip = current_tip;
-                    hkl = current_hkl;
-                    on_event(LanguagesSysEvent::LayoutChanged);
-                }
+                let mut active_tip = read_active_tip();
 
-                let current_ime = Tsf::get_ime_state().unwrap_or_default();
-                if ime != current_ime {
-                    log::debug!("IME status changed: {ime:?} -> {current_ime:?}");
-                    ime = current_ime;
-                    on_event(LanguagesSysEvent::ImeChanged);
+                loop {
+                    std::thread::sleep(POLL_INTERVAL);
+                    if !crate::platform::session::is_interactive() {
+                        continue;
+                    }
+
+                    let current_tip = read_active_tip();
+                    let current_hkl = Tsf::get_active_hkl();
+                    if hkl != current_hkl || active_tip != current_tip {
+                        log::debug!(
+                            "Language changed: {hkl:?} -> {current_hkl:?} | {active_tip} -> {current_tip}"
+                        );
+                        active_tip = current_tip;
+                        hkl = current_hkl;
+                        on_event(LanguagesSysEvent::LayoutChanged);
+                    }
+
+                    let current_ime = Tsf::get_ime_state().unwrap_or_default();
+                    if ime != current_ime {
+                        log::debug!("IME status changed: {ime:?} -> {current_ime:?}");
+                        ime = current_ime;
+                        on_event(LanguagesSysEvent::ImeChanged);
+                    }
                 }
-            }
+            });
         });
         Ok(())
     }
@@ -126,35 +146,20 @@ impl Tsf {
         unsafe { GetKeyboardLayout(focused_thread) }
     }
 
-    fn _get_active_tip() -> Result<String> {
-        Com::run_with_context(|| {
-            let manager = Self::tsf_profile_mgr()?;
+    fn active_tip_with_mgr(manager: &ITfInputProcessorProfileMgr) -> Result<String> {
+        let mut profile = Default::default();
+        unsafe { manager.GetActiveProfile(&GUID_TFCAT_TIP_KEYBOARD, &mut profile)? };
 
-            let mut profile = Default::default();
-            unsafe { manager.GetActiveProfile(&GUID_TFCAT_TIP_KEYBOARD, &mut profile)? };
-
-            let tip = if profile.dwProfileType == TF_PROFILETYPE_KEYBOARDLAYOUT {
-                let klid = Self::hkl_to_klid(profile.hkl.0 as _)?;
-                format!("{:04X}:{klid}", profile.langid)
-            } else {
-                format!(
-                    "{:04X}:{{{:?}}}{{{:?}}}",
-                    profile.langid, profile.clsid, profile.guidProfile
-                )
-            };
-            Ok(tip)
-        })
-    }
-
-    fn get_active_tip() -> Result<String> {
-        let (tx, rx) = crossbeam_channel::bounded(1);
-        std::thread::spawn(move || {
-            let tip = Self::_get_active_tip().unwrap_or_default();
-            let _ = tx.send(tip);
-        })
-        .join()
-        .ok();
-        Ok(rx.recv()?)
+        let tip = if profile.dwProfileType == TF_PROFILETYPE_KEYBOARDLAYOUT {
+            let klid = Self::hkl_to_klid(profile.hkl.0 as _)?;
+            format!("{:04X}:{klid}", profile.langid)
+        } else {
+            format!(
+                "{:04X}:{{{:?}}}{{{:?}}}",
+                profile.langid, profile.clsid, profile.guidProfile
+            )
+        };
+        Ok(tip)
     }
 
     // ── Language enumeration ─────────────────────────────────────────────────

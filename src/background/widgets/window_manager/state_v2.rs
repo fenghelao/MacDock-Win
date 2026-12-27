@@ -906,7 +906,11 @@ impl TwmState {
     fn reveal_stack_window(window: &Window) {
         MINIMIZED_BY_STACK.remove_sync(&window.handle());
         window.unminimize().log_error();
-        window.focus().log_error();
+        if crate::platform::session::is_interactive()
+            && let Err(err) = window.focus()
+        {
+            log::debug!("Could not set foreground window: {err}");
+        }
     }
 }
 

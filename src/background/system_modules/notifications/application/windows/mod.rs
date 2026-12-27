@@ -35,8 +35,10 @@ use crate::{
     },
 };
 
-/// Interval of the polling used when the change notifications are not available.
-const POLL_INTERVAL: Duration = Duration::from_secs(1);
+/// Safety-net polling interval when `WpnService` already wakes the thread on DB writes.
+const WPN_FALLBACK_POLL_INTERVAL: Duration = Duration::from_secs(30);
+/// Polling interval when neither WinRT change events nor `WpnService` are available.
+const STANDALONE_POLL_INTERVAL: Duration = Duration::from_secs(3);
 
 type EventCallback = Arc<dyn Fn(NotificationsSysEvent) + Send + Sync>;
 
@@ -45,8 +47,8 @@ pub struct WindowsNotifications {
     listener: Option<UserNotificationListener>,
     changed_token: Option<i64>,
     mode_changed_token: Option<i64>,
-    /// Stops the polling thread, if any.
-    polling: Option<Arc<AtomicBool>>,
+    /// Flag and wake sender stopping the polling thread, if any.
+    polling: Option<(Arc<AtomicBool>, crossbeam_channel::Sender<()>)>,
 }
 
 // SAFETY: the WinRT objects are only used to call their methods and remove the event handlers
@@ -259,16 +261,32 @@ impl Drop for WindowsNotifications {
         if let (Some(manager), Some(token)) = (&self.manager, self.mode_changed_token.take()) {
             manager.RemoveNotificationModeChanged(token).log_error();
         }
-        if let Some(running) = self.polling.take() {
+        if let Some((running, wake_tx)) = self.polling.take() {
             running.store(false, Ordering::Release);
+            let _ = wake_tx.try_send(());
         }
     }
 }
 
-/// Polls the notifications list, reporting the added/removed ones.
-/// Returns the flag that keeps the thread running.
-fn spawn_polling(on_event: EventCallback) -> Result<Arc<AtomicBool>> {
+/// Waits for `WpnService` database notifications (falling back to slow periodic polling)
+/// and reports added/removed toast IDs.
+fn spawn_polling(
+    on_event: EventCallback,
+) -> Result<(Arc<AtomicBool>, crossbeam_channel::Sender<()>)> {
     let running = Arc::new(AtomicBool::new(true));
+    let (wake_tx, wake_rx) = crossbeam_channel::bounded::<()>(1);
+    let has_wpn = crate::windows_api::wpn_service::WpnService::instance().is_ok();
+    if has_wpn {
+        let tx = wake_tx.clone();
+        crate::windows_api::wpn_service::WpnService::subscribe(move |_| {
+            let _ = tx.try_send(());
+        });
+    }
+    let wait_interval = if has_wpn {
+        WPN_FALLBACK_POLL_INTERVAL
+    } else {
+        STANDALONE_POLL_INTERVAL
+    };
     let mut known: HashSet<u32> = toast_ids(&UserNotificationListener::Current()?)?
         .into_iter()
         .collect();
@@ -276,7 +294,10 @@ fn spawn_polling(on_event: EventCallback) -> Result<Arc<AtomicBool>> {
     let flag = running.clone();
     spawn_named_thread("Notification Manager", move || -> Result<()> {
         while flag.load(Ordering::Acquire) {
-            std::thread::sleep(POLL_INTERVAL);
+            let _ = wake_rx.recv_timeout(wait_interval);
+            if !flag.load(Ordering::Acquire) {
+                break;
+            }
             // Pause when session is not interactive to reduce CPU usage
             if !crate::platform::session::is_interactive() {
                 continue;
@@ -303,7 +324,7 @@ fn spawn_polling(on_event: EventCallback) -> Result<Arc<AtomicBool>> {
         }
         Ok(())
     });
-    Ok(running)
+    Ok((running, wake_tx))
 }
 
 fn toast_ids(listener: &UserNotificationListener) -> Result<Vec<u32>> {

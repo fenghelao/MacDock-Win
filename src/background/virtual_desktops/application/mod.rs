@@ -568,8 +568,11 @@ impl DesktopWorkspaceExt for DesktopWorkspace {
             MINIMIZED_BY_WORKSPACES.remove_sync(addr);
 
             // ensure correct focus
-            if idx == len - 1 {
-                window.focus().log_error();
+            if idx == len - 1
+                && crate::platform::session::is_interactive()
+                && let Err(err) = window.focus()
+            {
+                log::debug!("Could not set foreground window: {err}");
             }
         }
     }

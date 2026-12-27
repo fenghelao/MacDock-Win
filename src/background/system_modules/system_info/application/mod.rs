@@ -1,7 +1,13 @@
 #[cfg(windows)]
 mod windows;
 
-use std::{sync::LazyLock, time::Duration};
+use std::{
+    sync::{
+        LazyLock,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 
 use seelen_core::system_state::{Core, Disk, Gpu, Memory, NetworkStatistics};
 
@@ -9,7 +15,7 @@ use crate::{
     error::{Result, ResultLogExt},
     event_manager,
     state::FULL_STATE,
-    utils::lock_free::TracedMutex,
+    utils::{lock_free::TracedMutex, spawn_named_thread},
 };
 
 use super::domain::{
@@ -28,6 +34,12 @@ pub struct SystemInfo {
     disks: TracedMutex<sysinfo::Disks>,
     networks: TracedMutex<sysinfo::Networks>,
     system: TracedMutex<sysinfo::System>,
+    // Lazy demand flags so unused OS counters (e.g. Disks/Networks) are never polled.
+    want_disks: AtomicBool,
+    want_networks: AtomicBool,
+    want_memory: AtomicBool,
+    want_cores: AtomicBool,
+    want_gpus: AtomicBool,
     // Last values, used to answer queries and to only notify changes
     last_disks: TracedMutex<Vec<Disk>>,
     last_networks: TracedMutex<Vec<NetworkStatistics>>,
@@ -54,6 +66,11 @@ impl SystemInfo {
             disks: TracedMutex::new(sysinfo::Disks::new()),
             networks: TracedMutex::new(sysinfo::Networks::new()),
             system: TracedMutex::new(sysinfo::System::new()),
+            want_disks: AtomicBool::new(false),
+            want_networks: AtomicBool::new(false),
+            want_memory: AtomicBool::new(false),
+            want_cores: AtomicBool::new(false),
+            want_gpus: AtomicBool::new(false),
             last_disks: TracedMutex::new(Vec::new()),
             last_networks: TracedMutex::new(Vec::new()),
             last_memory: TracedMutex::new(Memory::default()),
@@ -66,15 +83,7 @@ impl SystemInfo {
         // the GPU counters are optional, the rest still works without them
         self.platform.init().log_error();
 
-        *self.last_disks.lock() = self.read_disks();
-        *self.last_networks.lock() = self.read_network();
-        *self.last_memory.lock() = self.read_memory();
-        *self.last_cores.lock() = self.read_cores();
-        if let Some(gpus) = self.read_gpus() {
-            *self.last_gpus.lock() = gpus;
-        }
-
-        std::thread::spawn(|| {
+        spawn_named_thread("SystemInfoMonitor", || {
             loop {
                 let manager = SystemInfo::instance();
                 if !crate::platform::session::is_interactive() {
@@ -90,21 +99,31 @@ impl SystemInfo {
     }
 
     fn check_and_emit_changes(&self) {
-        update_if(&self.last_disks, self.read_disks(), |o, n| {
-            disks_changed(o, n)
-        })
-        .then(|| Self::send(SystemInfoEvent::DisksChanged));
-        update_if(&self.last_networks, self.read_network(), |o, n| {
-            network_changed(o, n)
-        })
-        .then(|| Self::send(SystemInfoEvent::NetworkChanged));
-        update_if(&self.last_memory, self.read_memory(), memory_changed)
-            .then(|| Self::send(SystemInfoEvent::MemoryChanged));
-        update_if(&self.last_cores, self.read_cores(), |o, n| {
-            cores_changed(o, n)
-        })
-        .then(|| Self::send(SystemInfoEvent::CoresChanged));
-        if let Some(gpus) = self.read_gpus() {
+        if self.want_disks.load(Ordering::Acquire) {
+            update_if(&self.last_disks, self.read_disks(), |o, n| {
+                disks_changed(o, n)
+            })
+            .then(|| Self::send(SystemInfoEvent::DisksChanged));
+        }
+        if self.want_networks.load(Ordering::Acquire) {
+            update_if(&self.last_networks, self.read_network(), |o, n| {
+                network_changed(o, n)
+            })
+            .then(|| Self::send(SystemInfoEvent::NetworkChanged));
+        }
+        if self.want_memory.load(Ordering::Acquire) {
+            update_if(&self.last_memory, self.read_memory(), memory_changed)
+                .then(|| Self::send(SystemInfoEvent::MemoryChanged));
+        }
+        if self.want_cores.load(Ordering::Acquire) {
+            update_if(&self.last_cores, self.read_cores(), |o, n| {
+                cores_changed(o, n)
+            })
+            .then(|| Self::send(SystemInfoEvent::CoresChanged));
+        }
+        if self.want_gpus.load(Ordering::Acquire)
+            && let Some(gpus) = self.read_gpus()
+        {
             update_if(&self.last_gpus, gpus, |o, n| gpus_changed(o, n))
                 .then(|| Self::send(SystemInfoEvent::GpusChanged));
         }
@@ -186,22 +205,39 @@ impl SystemInfo {
     }
 
     pub fn disks(&self) -> Vec<Disk> {
+        if !self.want_disks.swap(true, Ordering::AcqRel) {
+            *self.last_disks.lock() = self.read_disks();
+        }
         self.last_disks.lock().clone()
     }
 
     pub fn network(&self) -> Vec<NetworkStatistics> {
+        if !self.want_networks.swap(true, Ordering::AcqRel) {
+            *self.last_networks.lock() = self.read_network();
+        }
         self.last_networks.lock().clone()
     }
 
     pub fn memory(&self) -> Memory {
+        if !self.want_memory.swap(true, Ordering::AcqRel) {
+            *self.last_memory.lock() = self.read_memory();
+        }
         self.last_memory.lock().clone()
     }
 
     pub fn cores(&self) -> Vec<Core> {
+        if !self.want_cores.swap(true, Ordering::AcqRel) {
+            *self.last_cores.lock() = self.read_cores();
+        }
         self.last_cores.lock().clone()
     }
 
     pub fn gpus(&self) -> Vec<Gpu> {
+        if !self.want_gpus.swap(true, Ordering::AcqRel)
+            && let Some(gpus) = self.read_gpus()
+        {
+            *self.last_gpus.lock() = gpus;
+        }
         self.last_gpus.lock().clone()
     }
 }
