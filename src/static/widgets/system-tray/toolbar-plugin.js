@@ -15,11 +15,19 @@ for (const window of windows) {
   }
 }
 
+function getIconAttention(icon) {
+  if (flashingTrayIds.has(icon.sessionId)) {
+    return "Flashing";
+  }
+  const exePath = icon.executablePath?.toLowerCase();
+  return exePath ? attentionByPath.get(exePath) : undefined;
+}
+
 const items = trayIcons
   .filter(
     (icon) =>
       icon.isVisible &&
-      (icon.isPromoted || flashingTrayIds.has(icon.sessionId)) &&
+      (icon.isPromoted || Boolean(getIconAttention(icon))) &&
       !GUIDS_TO_IGNORE.includes(icon.guid),
   )
   .map((icon) => {
@@ -45,9 +53,7 @@ const items = trayIcons
 
     return Button({
       tooltip: icon.tooltip,
-      attention: flashingTrayIds.has(icon.sessionId)
-        ? "Flashing"
-        : attentionByPath.get(icon.executablePath.toLowerCase()),
+      attention: getIconAttention(icon),
       onClick,
       onDoubleClick,
       onAuxClick,

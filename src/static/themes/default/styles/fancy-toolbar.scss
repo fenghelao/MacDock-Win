@@ -53,27 +53,35 @@
   }
 
   button[data-attention] {
-    background-color: var(--slu-std-ui-hover-overlay);
-  }
+    background-color: transparent;
+    animation: none;
 
-  @media (prefers-reduced-motion: no-preference) {
-    button[data-attention="Flashing"] {
-      animation: ft-button-attention 0.5s ease-in-out infinite alternate;
+    &:hover:enabled {
+      background-color: var(--slu-std-ui-hover-overlay);
+    }
+
+    &:active:enabled {
+      background-color: var(--slu-std-ui-pressed-overlay);
+    }
+
+    > * {
+      animation: ft-qq-notify-blink 1s steps(1, end) infinite;
+    }
+
+    &:hover:enabled > *,
+    &:focus-visible:enabled > * {
+      animation: none;
+      opacity: 1;
     }
   }
 }
 
-@keyframes ft-button-attention {
-  to {
-    background-color: var(--slu-std-ui-pressed-overlay);
+@keyframes ft-qq-notify-blink {
+  0% {
+    opacity: 1;
   }
-}
-
-.ft-bar-item[data-plugin-id="@seelen/tb-system-tray"] .ft-bar-item-content button[data-attention] {
-  background-color: var(--slu-std-ui-selected-overlay);
-
-  &[data-attention="Flashing"] {
-    animation: ft-button-attention 0.55s ease-in-out infinite alternate;
+  50% {
+    opacity: 0;
   }
 }
 
