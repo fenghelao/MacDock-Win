@@ -1,0 +1,12 @@
+/* MacDock-Win: frosted keyboard layout selector popover */
+
+.keyboard-selector {
+  padding: 10px;
+
+  .keyboard-selector-body {
+    .layout {
+      border-radius: 10px;
+      transition: background-color 120ms ease;
+    }
+  }
+}

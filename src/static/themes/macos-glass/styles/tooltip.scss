@@ -1,0 +1,12 @@
+/* MacDock-Win: compact macOS pill tooltip */
+
+.tooltip {
+  border-radius: 10px;
+  padding: 5px 10px;
+  font-weight: 500;
+  background-color: oklch(from var(--slu-std-bg-color) l c h / 0.86);
+  box-shadow:
+    inset 0 1px 0 oklch(from var(--slu-std-fg-color) l c h / 0.18),
+    inset 0 0 0 1px oklch(from var(--slu-std-fg-color) l c h / 0.1),
+    var(--shadow-m);
+}

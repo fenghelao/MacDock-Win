@@ -4,9 +4,27 @@ metadata:
   description: !extend i18n/description.yml
   tags:
     - weg
+    - weg-preview
     - toolbar
     - apps-menu
+    - popovers
 styles:
   "@seelen/weg": !include styles/weg.scss
+  "@seelen/weg-preview": !include styles/weg-preview.scss
   "@seelen/fancy-toolbar": !include styles/fancy-toolbar.scss
   "@seelen/apps-menu": !include styles/apps-menu.scss
+  "@seelen/quick-settings": !include styles/quick-settings.scss
+  "@seelen/context-menu": !include styles/context-menu.scss
+  "@seelen/calendar-popup": !include styles/calendar-popup.scss
+  "@seelen/user-menu": !include styles/user-menu.scss
+  "@seelen/notifications": !include styles/notifications.scss
+  "@seelen/system-tray": !include styles/tray-menu.scss
+  "@seelen/network-popup": !include styles/network-popup.scss
+  "@seelen/bluetooth-popup": !include styles/bluetooth-popup.scss
+  "@seelen/media-popup": !include styles/media-popup.scss
+  "@seelen/keyboard-selector": !include styles/keyboard-selector.scss
+  "@seelen/tooltip": !include styles/tooltip.scss
+  "@seelen/power-menu": !include styles/power-menu.scss
+  "@seelen/task-switcher": !include styles/task-switcher.scss
+
+sharedStyles: !include shared/index.scss

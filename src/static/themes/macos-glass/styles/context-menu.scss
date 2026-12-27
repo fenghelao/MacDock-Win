@@ -1,0 +1,25 @@
+/* MacDock-Win: compact macOS-style frosted context menu */
+
+.context-menu {
+  border-radius: 13px;
+  padding: 5px;
+  gap: 2px;
+
+  .menu-item {
+    border-radius: 8px;
+    padding: 6px 10px;
+    transition: background-color 120ms ease;
+
+    .menu-item-label {
+      font-weight: 500;
+    }
+
+    &:hover:not(:disabled) {
+      background-color: var(--slu-std-ui-hover-overlay);
+    }
+
+    &.danger:hover:not(:disabled) {
+      background-color: oklch(from var(--color-red-600) l c h / 0.16);
+    }
+  }
+}

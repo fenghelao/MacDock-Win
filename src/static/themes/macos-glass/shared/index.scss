@@ -1,0 +1,41 @@
+/* MacDock-Win: shared frosted-glass surfaces & controls for popovers */
+
+.slu-std-popover {
+  background-color: oklch(from var(--slu-std-bg-color) l c h / 0.8);
+  border-radius: 16px;
+  box-shadow:
+    inset 0 1px 0 oklch(from var(--slu-std-fg-color) l c h / 0.18),
+    inset 0 0 0 1px oklch(from var(--slu-std-fg-color) l c h / 0.1),
+    var(--shadow-l);
+}
+
+button[data-skin="default"],
+button[data-skin="solid"] {
+  border-radius: 9px;
+}
+
+button[data-skin="default"] {
+  background-color: oklch(from var(--slu-std-bg-light-color) l c h / 0.56);
+  border-color: oklch(from var(--slu-std-fg-color) l c h / 0.14);
+
+  &:hover:not(:disabled) {
+    background-color: oklch(from var(--slu-std-bg-light-color) l c h / 0.78);
+  }
+}
+
+button[data-skin="transparent"] {
+  border-radius: 8px;
+}
+
+input[data-skin="default"],
+select[data-skin="default"],
+textarea[data-skin="default"] {
+  border-radius: 9px;
+  background-color: oklch(from var(--slu-std-bg-light-color) l c h / 0.58);
+  border-color: oklch(from var(--slu-std-fg-color) l c h / 0.14);
+
+  &:focus {
+    background-color: oklch(from var(--slu-std-bg-light-color) l c h / 0.82);
+    border-color: var(--system-accent-color);
+  }
+}

@@ -1,0 +1,26 @@
+/* MacDock-Win: frosted power menu dialog */
+
+.power-menu-monitor {
+  .power-popup {
+    background-color: oklch(from var(--slu-std-bg-color) l c h / 0.82);
+    border-radius: 22px;
+    box-shadow:
+      inset 0 1px 0 oklch(from var(--slu-std-fg-color) l c h / 0.18),
+      inset 0 0 0 1px oklch(from var(--slu-std-fg-color) l c h / 0.1),
+      var(--shadow-l);
+
+    .power-menu-separator {
+      background-color: oklch(from var(--slu-std-fg-color) l c h / 0.12);
+    }
+
+    .power-menu-list {
+      .power-menu-item {
+        border-radius: 14px;
+        background-color: oklch(from var(--slu-std-bg-light-color) l c h / 0.56);
+        box-shadow:
+          inset 0 1px 0 oklch(from var(--slu-std-fg-color) l c h / 0.14),
+          inset 0 0 0 1px oklch(from var(--slu-std-fg-color) l c h / 0.08);
+      }
+    }
+  }
+}

@@ -1,0 +1,21 @@
+/* MacDock-Win: frosted system tray overflow menu */
+
+.system-tray {
+  padding: 8px;
+  gap: 3px;
+
+  .system-tray-entry {
+    .system-tray-item {
+      border-radius: 9px;
+      transition: background-color 120ms ease;
+
+      .system-tray-item-label {
+        font-weight: 500;
+      }
+    }
+
+    .system-tray-item-pin {
+      border-radius: 8px;
+    }
+  }
+}

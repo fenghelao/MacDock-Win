@@ -1,0 +1,24 @@
+/* MacDock-Win: frosted calendar popup */
+
+.calendar-popup {
+  padding: 10px;
+
+  .calendar-header {
+    .calendar-date {
+      border-radius: 999px;
+      padding: 4px 10px;
+    }
+  }
+
+  .calendar-cell {
+    border-radius: 10px;
+    transition: background-color 120ms ease;
+  }
+
+  .calendar-year-view {
+    .calendar-month-cell {
+      border-radius: 10px;
+      transition: background-color 120ms ease;
+    }
+  }
+}
