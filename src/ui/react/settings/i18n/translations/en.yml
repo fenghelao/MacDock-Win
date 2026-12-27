@@ -238,7 +238,7 @@ header:
   labels:
     config: Configurations
     developer: For developers
-    extras: Extras
+    extras: About & Diagnostics
     general: General
     home: Home
     iconpack: Icon Packs

@@ -1,6 +1,6 @@
 all: 所有應用程式
 app_settings: 應用程式設定
-applications: 應用程式
+applications: 搜尋應用程式、檔案或網頁…
 back: 返回
 disband: 解散文件夾
 edit_icon: 編輯圖示
@@ -8,7 +8,7 @@ folder: 資料夾
 no_matching_items: 未找到與您的搜尋相符的文件
 open_file_location: 開啟所屬資料夾
 pin: 釘選
-pin_to_dock: 釘選到Dock
+pin_to_dock: 固定到程式塢
 power_menu: 開/關機選單
 query:
   all: 全部
@@ -20,5 +20,5 @@ run_as_admin: 以管理員身份執行
 uninstall: 解除安裝
 unpin: 取消釘選
 web_search: 按 Enter 鍵搜尋網路
-welcome_message: 歡迎使用 MacDock-Win 應用程式選單。
+welcome_message: 歡迎使用 MacDock-Win 啟動台。
 welcome_message2: 在此選項卡上，您可以固定您最喜歡的應用程式。

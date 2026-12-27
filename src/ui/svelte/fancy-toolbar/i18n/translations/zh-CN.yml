@@ -24,8 +24,8 @@ context_menu:
   settings: 设置
   task_manager: 任务管理器
 host_monitor:
-  fan_duty: 'FAN {{value}}%'
-  temperature: 'TEMP {{value}}°C'
+  fan_duty: '风扇 {{value}}%'
+  temperature: '温度 {{value}}°C'
 lock_screen:
   failed: 无法锁屏并保持电脑唤醒，点击重试。
   keep_awake: 锁屏并保持电脑唤醒

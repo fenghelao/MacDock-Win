@@ -181,7 +181,7 @@ header:
   labels:
     config: 設定
     developer: 開發人員選項
-    extras: 附加功能
+    extras: 關於與診斷
     general: 一般設定
     home: 首頁
     iconpack: icon包

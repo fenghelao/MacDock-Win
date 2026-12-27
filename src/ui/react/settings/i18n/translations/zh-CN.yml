@@ -209,7 +209,7 @@ header:
   labels:
     config: 配置
     developer: 开发者选项
-    extras: 附加功能
+    extras: 关于与诊断
     general: 通用设置
     home: 首页
     iconpack: 图标包

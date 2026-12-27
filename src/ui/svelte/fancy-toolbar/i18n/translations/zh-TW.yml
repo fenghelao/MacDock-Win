@@ -23,6 +23,9 @@ context_menu:
   restore: 還原為預設
   settings: 設定
   task_manager: 工作管理員
+host_monitor:
+  fan_duty: '風扇 {{value}}%'
+  temperature: '溫度 {{value}}°C'
 media:
   default_multimedia_volume: 預設音量
   device:
