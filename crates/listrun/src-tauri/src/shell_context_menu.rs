@@ -91,6 +91,14 @@ mod platform {
     }
 
     fn populate(path: &str, owner: HWND) -> windows::core::Result<(IContextMenu, Menu)> {
+        populate_with_flags(path, owner, CMF_NORMAL)
+    }
+
+    fn populate_with_flags(
+        path: &str,
+        owner: HWND,
+        flags: u32,
+    ) -> windows::core::Result<(IContextMenu, Menu)> {
         let wide: Vec<u16> = path.encode_utf16().chain(Some(0)).collect();
         unsafe {
             let mut absolute = Pidl(null_mut());
@@ -99,9 +107,7 @@ mod platform {
             let folder: IShellFolder = SHBindToParent(absolute.0, Some(&mut child))?;
             let context: IContextMenu = folder.GetUIObjectOf(owner, &[child.cast_const()], None)?;
             let menu = Menu(CreatePopupMenu()?);
-            context
-                .QueryContextMenu(menu.0, 0, 1, 0x7fff, CMF_NORMAL)
-                .ok()?;
+            context.QueryContextMenu(menu.0, 0, 1, 0x7fff, flags).ok()?;
             Ok((context, menu))
         }
     }
@@ -178,6 +184,7 @@ mod platform {
     #[cfg(test)]
     mod tests {
         use super::*;
+        use windows::Win32::UI::Shell::CMF_DEFAULTONLY;
         #[test]
         fn shell_populates_unicode_file_and_directory_menus_without_invoking_actions() {
             // Dedicated STA: Rust's test threads may have another apartment type.
@@ -187,7 +194,14 @@ mod platform {
                 let file = directory.path().join("测试 English.txt");
                 std::fs::write(&file, "fixture").unwrap();
                 for path in [directory.path(), file.as_path()] {
-                    let (_, menu) = populate(&path.to_string_lossy(), HWND::default()).unwrap();
+                    // Use CMF_DEFAULTONLY so headless tests do not load third-party
+                    // Explorer shell extensions that can hang during QueryContextMenu.
+                    let (_, menu) = populate_with_flags(
+                        &path.to_string_lossy(),
+                        HWND::default(),
+                        CMF_DEFAULTONLY,
+                    )
+                    .unwrap();
                     assert!(unsafe { GetMenuItemCount(Some(menu.0)) } > 0);
                 }
             })
