@@ -24,7 +24,8 @@ use windows::{
             WindowsAndMessaging::{
                 HWND_BOTTOM, HWND_NOTOPMOST, HWND_TOP, HWND_TOPMOST, SET_WINDOW_POS_FLAGS,
                 SHOW_WINDOW_CMD, SW_FORCEMINIMIZE, SW_HIDE, SW_MAXIMIZE, SW_MINIMIZE, SW_NORMAL,
-                SW_RESTORE, SW_SHOW, SW_SHOWNOACTIVATE, WM_CLOSE, WS_EX_TOPMOST, WS_SIZEBOX,
+                SW_RESTORE, SW_SHOW, SW_SHOWNOACTIVATE, SWP_ASYNCWINDOWPOS, SWP_NOOWNERZORDER,
+                WM_CLOSE, WS_CAPTION, WS_EX_TOPMOST, WS_MAXIMIZEBOX, WS_SIZEBOX, WS_THICKFRAME,
             },
         },
     },
@@ -197,6 +198,20 @@ impl NativeWindow {
         }
     }
 
+    pub fn is_frameless_maximized_candidate(&self) -> bool {
+        if !self.is_window() || !self.is_visible() || self.is_minimized() || !self.is_maximized() {
+            return false;
+        }
+        let styles = WindowsApi::get_styles(self.0);
+        if !styles.contains(WS_THICKFRAME)
+            || !styles.contains(WS_MAXIMIZEBOX)
+            || styles.contains(WS_CAPTION)
+        {
+            return false;
+        }
+        !self.is_fullscreen()
+    }
+
     pub fn set_rect(&self, rect: &Rect) -> Result<()> {
         if self.is_manageable_from_unelevated() {
             WindowsApi::set_position(
@@ -204,6 +219,23 @@ impl NativeWindow {
                 None,
                 &to_win32_rect(rect),
                 SET_WINDOW_POS_FLAGS::default(),
+            )
+        } else {
+            ServicePipe::request(SvcAction::SetWindowPosition {
+                window: self.handle(),
+                rect: rect.clone(),
+                flags: 0,
+            })
+        }
+    }
+
+    pub fn set_rect_async(&self, rect: &Rect) -> Result<()> {
+        if self.is_manageable_from_unelevated() {
+            WindowsApi::set_position(
+                self.0,
+                None,
+                &to_win32_rect(rect),
+                SWP_ASYNCWINDOWPOS | SWP_NOOWNERZORDER,
             )
         } else {
             ServicePipe::request(SvcAction::SetWindowPosition {

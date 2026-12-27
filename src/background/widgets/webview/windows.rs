@@ -139,23 +139,26 @@ pub fn register_app_bar(
         .with_edge(to_native_edge(edge));
 
     let addr = app_bar.hwnd().0 as isize;
-    let mut registered = REGISTERED_BARS.lock();
-    if !registered.contains(&addr) {
-        if !app_bar.register() {
-            return Err("Failed to register App Bar".into());
+    {
+        let mut registered = REGISTERED_BARS.lock();
+        if !registered.contains(&addr) {
+            if !app_bar.register() {
+                return Err("Failed to register App Bar".into());
+            }
+            registered.push(addr);
         }
-        registered.push(addr);
     }
     app_bar.set_pos();
+    crate::platform::window::Window::clamp_all_frameless_maximized_windows(true);
     Ok(())
 }
 
 pub fn unregister_app_bar(webview: &tauri::WebviewWindow) -> Result<()> {
     let app_bar = AppBarData::from_handle(hwnd(webview)?);
     let addr = app_bar.hwnd().0 as isize;
-    let mut registered = REGISTERED_BARS.lock();
     app_bar.remove();
-    registered.retain(|x| *x != addr);
+    REGISTERED_BARS.lock().retain(|x| *x != addr);
+    crate::platform::window::Window::clamp_all_frameless_maximized_windows(true);
     Ok(())
 }
 

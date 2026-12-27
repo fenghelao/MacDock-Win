@@ -42,6 +42,7 @@ impl AppsSystem for WindowsApps {
         let mut windows = Vec::new();
         for window in Window::enumerate().unwrap_or_default() {
             if window.is_interactable_and_not_hidden() && self.known.insert(&window) {
+                window.clamp_frameless_maximized_to_work_area(false);
                 windows.push(window.snapshot());
             }
         }
@@ -180,6 +181,7 @@ impl KnownWindows {
         }
         for window in Window::enumerate().unwrap_or_default() {
             if window.is_interactable_and_not_hidden() {
+                window.clamp_frameless_maximized_to_work_area(false);
                 self.add(&window, on_event);
             }
         }
@@ -227,6 +229,20 @@ impl KnownWindows {
                 }
             }
             _ => {}
+        }
+
+        if is_interactable
+            && matches!(
+                event,
+                WindowEvent::Created
+                    | WindowEvent::Shown
+                    | WindowEvent::Uncloaked
+                    | WindowEvent::StateChanged
+                    | WindowEvent::RectChanged
+                    | WindowEvent::Unminimized
+            )
+        {
+            window.clamp_frameless_maximized_to_work_area(false);
         }
 
         if is_interactable && let Some(change) = window_change(event, &window) {

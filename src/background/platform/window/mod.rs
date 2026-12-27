@@ -199,6 +199,49 @@ impl Window {
         self.0.set_rect(rect)
     }
 
+    /// Like [`Window::set_rect`] without blocking on the target window's message thread.
+    pub fn set_rect_async(&self, rect: &Rect) -> Result<()> {
+        self.0.set_rect_async(rect)
+    }
+
+    /// Clamps a frameless (`!WS_CAPTION`) maximized app window to its monitor's `work_area`
+    /// so top menu bars and bottom/side Docks never occlude its client controls.
+    pub fn clamp_frameless_maximized_to_work_area(&self, fit_full_work_area: bool) -> bool {
+        if self.is_dragging()
+            || !self.0.is_frameless_maximized_candidate()
+            || !self.is_interactable_and_not_hidden()
+        {
+            return false;
+        }
+
+        let (Ok(outer), Ok(inner)) = (self.outer_rect(), self.inner_rect()) else {
+            return false;
+        };
+        let monitor = self.monitor();
+        let (Ok(monitor_rect), Ok(work_area)) = (monitor.rect(), monitor.work_area()) else {
+            return false;
+        };
+
+        let Some(target_outer) = compute_frameless_maximized_outer_rect(
+            &outer,
+            &inner,
+            &monitor_rect,
+            &work_area,
+            fit_full_work_area,
+        ) else {
+            return false;
+        };
+
+        self.set_rect_async(&target_outer).is_ok()
+    }
+
+    /// Re-clamps all currently maximized frameless app windows across monitors.
+    pub fn clamp_all_frameless_maximized_windows(fit_full_work_area: bool) {
+        for window in Self::enumerate().unwrap_or_default() {
+            window.clamp_frameless_maximized_to_work_area(fit_full_work_area);
+        }
+    }
+
     /// Changes the z-order of the window without moving nor activating it.
     pub fn set_z_order(&self, order: ZOrder) -> Result<()> {
         self.0.set_z_order(order)
@@ -298,6 +341,79 @@ impl TryFrom<&WindowIdentity> for Window {
     }
 }
 
+/// Computes the adjusted outer [`Rect`] for a frameless (`!WS_CAPTION`) maximized window
+/// whose visible DWM `inner` rect spills outside `work_area` (`MONITORINFO.rcWork`).
+pub(crate) fn compute_frameless_maximized_outer_rect(
+    outer: &Rect,
+    inner: &Rect,
+    monitor_rect: &Rect,
+    work_area: &Rect,
+    fit_full_work_area: bool,
+) -> Option<Rect> {
+    let work_w = work_area.right - work_area.left;
+    let work_h = work_area.bottom - work_area.top;
+    let inner_w = inner.right - inner.left;
+    let inner_h = inner.bottom - inner.top;
+    if work_w <= 0 || work_h <= 0 || inner_w <= 0 || inner_h <= 0 {
+        return None;
+    }
+
+    let shadow_left = outer.left - inner.left;
+    let shadow_top = outer.top - inner.top;
+    let shadow_right = outer.right - inner.right;
+    let shadow_bottom = outer.bottom - inner.bottom;
+    const MAX_FRAME_DELTA: i32 = 64;
+    if shadow_left.abs() > MAX_FRAME_DELTA
+        || shadow_top.abs() > MAX_FRAME_DELTA
+        || shadow_right.abs() > MAX_FRAME_DELTA
+        || shadow_bottom.abs() > MAX_FRAME_DELTA
+    {
+        return None;
+    }
+
+    let spills_outside = inner.left < work_area.left - 1
+        || inner.top < work_area.top - 1
+        || inner.right > work_area.right + 1
+        || inner.bottom > work_area.bottom + 1;
+
+    let monitor_w = monitor_rect.right - monitor_rect.left;
+    let monitor_h = monitor_rect.bottom - monitor_rect.top;
+    let spans_work_or_monitor_axis = inner_w >= work_w - 2
+        || inner_h >= work_h - 2
+        || (monitor_w > 0 && inner_w >= monitor_w - 2)
+        || (monitor_h > 0 && inner_h >= monitor_h - 2);
+
+    let target_inner = if fit_full_work_area && spans_work_or_monitor_axis {
+        work_area.clone()
+    } else if spills_outside {
+        Rect {
+            left: inner.left.max(work_area.left),
+            top: inner.top.max(work_area.top),
+            right: inner.right.min(work_area.right),
+            bottom: inner.bottom.min(work_area.bottom),
+        }
+    } else {
+        return None;
+    };
+
+    if target_inner.right <= target_inner.left || target_inner.bottom <= target_inner.top {
+        return None;
+    }
+
+    let target_outer = Rect {
+        left: target_inner.left + shadow_left,
+        top: target_inner.top + shadow_top,
+        right: target_inner.right + shadow_right,
+        bottom: target_inner.bottom + shadow_bottom,
+    };
+
+    let changed = (outer.left - target_outer.left).abs() > 1
+        || (outer.top - target_outer.top).abs() > 1
+        || (outer.right - target_outer.right).abs() > 1
+        || (outer.bottom - target_outer.bottom).abs() > 1;
+    changed.then_some(target_outer)
+}
+
 impl Hash for Window {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.handle().hash(state);
@@ -313,5 +429,155 @@ impl Debug for Window {
 impl Display for Window {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         Display::fmt(&self.0, f)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clamps_frameless_maximized_window_with_dwm_resize_border_to_work_area() {
+        let monitor = Rect {
+            left: 0,
+            top: 0,
+            right: 3840,
+            bottom: 2160,
+        };
+        let work_area = Rect {
+            left: 0,
+            top: 49,
+            right: 3840,
+            bottom: 2016,
+        };
+        let outer = Rect {
+            left: -11,
+            top: -11,
+            right: 3851,
+            bottom: 2171,
+        };
+        let inner = Rect {
+            left: 0,
+            top: 0,
+            right: 3840,
+            bottom: 2160,
+        };
+
+        let target =
+            compute_frameless_maximized_outer_rect(&outer, &inner, &monitor, &work_area, false);
+        assert_eq!(
+            target,
+            Some(Rect {
+                left: -11,
+                top: 38,
+                right: 3851,
+                bottom: 2027,
+            })
+        );
+
+        // Idempotent once clamped to the work area.
+        assert_eq!(
+            compute_frameless_maximized_outer_rect(
+                &target.unwrap(),
+                &work_area,
+                &monitor,
+                &work_area,
+                true,
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn expands_clamped_frameless_window_when_work_area_grows_on_app_bar_change() {
+        let monitor = Rect {
+            left: 0,
+            top: 0,
+            right: 3840,
+            bottom: 2160,
+        };
+        let grown_work_area = Rect {
+            left: 0,
+            top: 49,
+            right: 3840,
+            bottom: 2160,
+        };
+        let clamped_outer = Rect {
+            left: -11,
+            top: 38,
+            right: 3851,
+            bottom: 2027,
+        };
+        let clamped_inner = Rect {
+            left: 0,
+            top: 49,
+            right: 3840,
+            bottom: 2016,
+        };
+
+        assert_eq!(
+            compute_frameless_maximized_outer_rect(
+                &clamped_outer,
+                &clamped_inner,
+                &monitor,
+                &grown_work_area,
+                false,
+            ),
+            None
+        );
+
+        assert_eq!(
+            compute_frameless_maximized_outer_rect(
+                &clamped_outer,
+                &clamped_inner,
+                &monitor,
+                &grown_work_area,
+                true,
+            ),
+            Some(Rect {
+                left: -11,
+                top: 38,
+                right: 3851,
+                bottom: 2171,
+            })
+        );
+    }
+
+    #[test]
+    fn preserves_size_capped_window_without_stretching_beyond_its_bounds() {
+        let monitor = Rect {
+            left: 0,
+            top: 0,
+            right: 3840,
+            bottom: 2160,
+        };
+        let work_area = Rect {
+            left: 0,
+            top: 49,
+            right: 3840,
+            bottom: 2016,
+        };
+        let capped_rect = Rect {
+            left: 0,
+            top: 0,
+            right: 600,
+            bottom: 800,
+        };
+
+        assert_eq!(
+            compute_frameless_maximized_outer_rect(
+                &capped_rect,
+                &capped_rect,
+                &monitor,
+                &work_area,
+                true,
+            ),
+            Some(Rect {
+                left: 0,
+                top: 49,
+                right: 600,
+                bottom: 800,
+            })
+        );
     }
 }
