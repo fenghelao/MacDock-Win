@@ -442,7 +442,28 @@ fn normalize_path_slashes(path: &Path) -> String {
 }
 
 fn is_absolute_pattern(pattern: &str) -> bool {
-    pattern.starts_with('/') || (pattern.len() >= 2 && pattern.as_bytes()[1] == b':')
+    if cfg!(windows) {
+        (pattern.len() >= 2 && pattern.as_bytes()[1] == b':') || pattern.starts_with("//")
+    } else {
+        pattern.starts_with('/') || (pattern.len() >= 2 && pattern.as_bytes()[1] == b':')
+    }
+}
+
+fn matches_segment_subpath(target: &str, pattern: &str) -> bool {
+    if target == pattern {
+        return true;
+    }
+    if let Some(rest) = target.strip_prefix(pattern) {
+        if rest.starts_with('/') {
+            return true;
+        }
+    }
+    let needle_mid = format!("/{pattern}/");
+    if target.contains(&needle_mid) {
+        return true;
+    }
+    let needle_end = format!("/{pattern}");
+    target.ends_with(&needle_end)
 }
 
 pub fn is_excluded(root: &Path, path: &Path, patterns: &[String]) -> bool {
@@ -459,8 +480,16 @@ pub fn is_excluded(root: &Path, path: &Path, patterns: &[String]) -> bool {
 
     patterns.iter().any(|raw_pattern| {
         let mut pattern = raw_pattern.trim().replace('\\', "/").to_lowercase();
+        let mut root_anchored = pattern.starts_with('/') && !is_absolute_pattern(&pattern);
+        if root_anchored {
+            pattern = pattern.trim_start_matches('/').to_owned();
+        }
         while let Some(stripped) = pattern.strip_prefix("./") {
             pattern = stripped.to_owned();
+        }
+        while let Some(stripped) = pattern.strip_prefix("**/") {
+            pattern = stripped.to_owned();
+            root_anchored = false;
         }
         if pattern.len() > 3 {
             pattern = pattern.trim_end_matches('/').to_owned();
@@ -471,12 +500,21 @@ pub fn is_excluded(root: &Path, path: &Path, patterns: &[String]) -> bool {
 
         if !pattern.contains('/') {
             // Single-segment patterns match any segment strictly inside `root`
-            // (never ancestor directories above `root`).
+            // (never ancestor directories above `root`), unless anchored with `/`.
             if let Some(rel) = &relative {
-                !rel.is_empty()
-                    && rel
-                        .split('/')
+                if rel.is_empty() {
+                    return false;
+                }
+                if root_anchored {
+                    rel.split('/')
+                        .next()
+                        .is_some_and(|segment| glob_matches(&pattern, segment))
+                } else {
+                    rel.split('/')
                         .any(|segment| !segment.is_empty() && glob_matches(&pattern, segment))
+                }
+            } else if root_anchored {
+                false
             } else {
                 file_name
                     .as_deref()
@@ -493,10 +531,14 @@ pub fn is_excluded(root: &Path, path: &Path, patterns: &[String]) -> bool {
             };
             let has_wildcards = pattern.contains('*') || pattern.contains('?');
             if !has_wildcards {
-                target == pattern
-                    || target
-                        .strip_prefix(pattern.as_str())
-                        .is_some_and(|rest| rest.starts_with('/'))
+                if is_absolute_pattern(&pattern) || root_anchored {
+                    target == pattern
+                        || target
+                            .strip_prefix(pattern.as_str())
+                            .is_some_and(|rest| rest.starts_with('/'))
+                } else {
+                    matches_segment_subpath(target, &pattern)
+                }
             } else if glob_matches(&pattern, target)
                 || glob_matches(&format!("{pattern}/*"), target)
             {
@@ -765,6 +807,71 @@ mod tests {
             scoped,
             &scoped.join("keep.txt"),
             &["temp".to_owned()]
+        ));
+    }
+
+    #[test]
+    fn unanchored_and_anchored_multi_segment_exclusions_work() {
+        let scratch = Path::new(r"C:\scratch");
+        let unanchored = vec![
+            "target/debug".to_owned(),
+            "target/release".to_owned(),
+            "target/preview".to_owned(),
+        ];
+        assert!(is_excluded(
+            scratch,
+            Path::new(r"C:\scratch\MacDock-Win\target\debug\deps\libfoo.rmeta"),
+            &unanchored
+        ));
+        assert!(is_excluded(
+            scratch,
+            Path::new(r"C:\scratch\MacDock-Win\target\release\app.exe"),
+            &unanchored
+        ));
+        assert!(is_excluded(
+            Path::new(r"E:\"),
+            Path::new(r"E:\repos\demo\target\preview\app.exe"),
+            &unanchored
+        ));
+        assert!(!is_excluded(
+            scratch,
+            Path::new(r"C:\scratch\MacDock-Win\src\target\debug_notes.md"),
+            &unanchored
+        ));
+
+        // Leading slash anchors relative match to the root itself.
+        let anchored = vec!["/target/debug".to_owned()];
+        assert!(is_excluded(
+            scratch,
+            Path::new(r"C:\scratch\target\debug\foo"),
+            &anchored
+        ));
+        assert!(!is_excluded(
+            scratch,
+            Path::new(r"C:\scratch\MacDock-Win\target\debug\foo"),
+            &anchored
+        ));
+
+        // Leading `**/` matches at both root and nested depths.
+        let globstar = vec!["**/target/debug".to_owned()];
+        assert!(is_excluded(
+            scratch,
+            Path::new(r"C:\scratch\target\debug\foo"),
+            &globstar
+        ));
+        assert!(is_excluded(
+            scratch,
+            Path::new(r"C:\scratch\MacDock-Win\target\debug\foo"),
+            &globstar
+        ));
+
+        // Drive-root wildcard pattern must still keep nested source folders.
+        let drive = Path::new(r"C:\");
+        let defaults = default_drive_root_exclusions(drive);
+        assert!(!is_excluded(
+            drive,
+            Path::new(r"C:\projects\app\src\windows\tray.rs"),
+            &defaults
         ));
     }
 }

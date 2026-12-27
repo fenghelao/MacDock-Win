@@ -147,7 +147,15 @@ pub fn start_watching_roots(
         let mut retry_at = Instant::now() + RETRY_INTERVAL;
         while !thread_stop.load(Ordering::Acquire) {
             let mut changed = HashMap::<PathBuf, bool>::new();
-            if let Ok(event) = receiver.recv_timeout(Duration::from_millis(100)) {
+            let idle_wait = if failed.is_empty() {
+                Duration::from_millis(400)
+            } else {
+                retry_at
+                    .saturating_duration_since(Instant::now())
+                    .min(Duration::from_millis(400))
+                    .max(Duration::from_millis(50))
+            };
+            if let Ok(event) = receiver.recv_timeout(idle_wait) {
                 collect(event, &mut changed, &overflow);
                 let deadline = Instant::now() + DEBOUNCE;
                 while Instant::now() < deadline && !thread_stop.load(Ordering::Acquire) {
