@@ -95,6 +95,7 @@ pub fn run() {
             commands::set_index_location_enabled,
             commands::update_index_location_exclusions,
             commands::remove_index_location,
+            commands::apply_recommended_index_locations,
             commands::execute_item_action,
             commands::execute_path_action,
             commands::show_shell_context_menu,

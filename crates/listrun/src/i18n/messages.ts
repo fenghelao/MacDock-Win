@@ -134,6 +134,8 @@ export const zhCN = {
   "settings.compatError": "兼容规则文件错误：{error}",
   "settings.hotkeyUnavailable": "热键不可用：{error}",
   "settings.locations": "索引目录",
+  "settings.recommendedLocations": "推荐常用目录",
+  "settings.recommendedLocationsHint": "将 C:\\ 整盘收敛为桌面、文档、下载与代码目录，并为数据盘补充构建缓存排除规则。",
   "settings.noLocations": "尚未配置目录",
   "settings.exclusionsFor": "{path} 的排除规则",
   "settings.pause": "暂停",
@@ -353,6 +355,9 @@ export const enUS: Record<MessageKey, string> = {
   "settings.compatError": "Compat file error: {error}",
   "settings.hotkeyUnavailable": "Hotkey unavailable: {error}",
   "settings.locations": "Indexed directories",
+  "settings.recommendedLocations": "Recommended folders",
+  "settings.recommendedLocationsHint":
+    "Replace full C:\\ indexing with Desktop, Documents, Downloads, and code folders while adding build/cache exclusions to data drives.",
   "settings.noLocations": "No directories configured",
   "settings.exclusionsFor": "Exclusions for {path}",
   "settings.pause": "Pause",

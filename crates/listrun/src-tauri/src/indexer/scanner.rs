@@ -260,17 +260,56 @@ pub fn default_drive_root_exclusions(root: &Path) -> Vec<String> {
         ".turbo",
         ".parcel-cache",
         ".gradle",
+        ".venv",
+        "venv",
+        "CMakeFiles",
+        "cmake-build-*",
+        "_apkwork",
         "Windows/**",
+        "Program Files/**",
+        "Program Files (x86)/**",
+        "ProgramData/**",
+        "OneDriveTemp/**",
+        "MSOCache/**",
+        "Temp/**",
+        "tmp/**",
         "ProgramData/Package Cache/**",
         "ProgramData/Microsoft/Windows Defender/**",
         "ProgramData/USOShared/**",
         "target/debug",
         "target/release",
+        "target/preview",
         "*/target/debug",
         "*/target/release",
+        "*/target/preview",
+        "*/AppData/**",
+        "*/Application Data/**",
+        "*/Local Settings/**",
+        "*/Cookies/**",
+        "*/NetHood/**",
+        "*/PrintHood/**",
+        "*/Recent/**",
+        "*/SendTo/**",
         "*/.cargo/registry",
         "*/.cargo/git",
         "*/.rustup/toolchains",
+        "*/.vscode/extensions/**",
+        "*/.cursor/extensions/**",
+        "*/.claude/**",
+        "*/.codex/**",
+        "*/.cache/**",
+        "*/.ccache/**",
+        "*/.jlstudio/.ccache/**",
+        "*/.workbuddy/plugins/**",
+        "*/.workbuddy/connectors-marketplace/**",
+        "*/.workbuddy/connectors-marketplace-sources/**",
+        "*/.gemini/antigravity/brain/**",
+        "*/.gemini/antigravity/implicit/**",
+        "*/.gemini/antigravity/browser*/**",
+        "*/.m2/repository/**",
+        "*/.nuget/packages/**",
+        "*/.npm/**",
+        "*/.bun/install/**",
         "*/AppData/Local/Temp",
         "*/AppData/Local/Packages",
         "*/AppData/Local/Google/Chrome/User Data",
@@ -289,6 +328,108 @@ pub fn default_drive_root_exclusions(root: &Path) -> Vec<String> {
     .into_iter()
     .map(str::to_owned)
     .collect()
+}
+
+/// Returns recommended user folders (replacing a whole system-drive root) plus
+/// non-system data drives with clean build/cache exclusion lists.
+pub fn recommended_locations() -> Vec<(PathBuf, Vec<String>)> {
+    let project_exclusions: Vec<String> = [
+        "node_modules",
+        ".git",
+        "$RECYCLE.BIN",
+        "System Volume Information",
+        "target/debug",
+        "target/release",
+        "target/preview",
+        ".venv",
+        "venv",
+        "CMakeFiles",
+        "_apkwork",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect();
+
+    let mut result = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    let mut push_unique = |path: PathBuf, patterns: &[String]| {
+        if !path.is_dir() {
+            return;
+        }
+        let key = path.to_string_lossy().to_lowercase();
+        if seen.insert(key) {
+            result.push((path, patterns.to_vec()));
+        }
+    };
+
+    if let Some(desktop) = dirs::desktop_dir() {
+        push_unique(desktop, &project_exclusions);
+    }
+    if let Some(documents) = dirs::document_dir() {
+        push_unique(documents, &project_exclusions);
+    }
+    if let Some(downloads) = dirs::download_dir() {
+        push_unique(downloads, &project_exclusions);
+    }
+    if let Some(pictures) = dirs::picture_dir() {
+        push_unique(pictures, &project_exclusions);
+    }
+    if let Some(videos) = dirs::video_dir() {
+        push_unique(videos, &project_exclusions);
+    }
+    if let Some(home) = dirs::home_dir() {
+        push_unique(
+            home.join(".gemini/antigravity/scratch"),
+            &project_exclusions,
+        );
+        push_unique(home.join("source"), &project_exclusions);
+    }
+
+    #[cfg(windows)]
+    {
+        let system_drive = std::env::var("SystemDrive")
+            .unwrap_or_else(|_| "C:".to_owned())
+            .trim_end_matches(['\\', '/'])
+            .to_uppercase();
+        let data_drive_exclusions: Vec<String> = [
+            "node_modules",
+            ".git",
+            "$RECYCLE.BIN",
+            "System Volume Information",
+            "Program Files/**",
+            "Program Files (x86)/**",
+            "target/debug",
+            "target/release",
+            "target/preview",
+            "build",
+            "out",
+            "output",
+            "artifacts",
+            ".venv",
+            "venv",
+            ".claude",
+            "CMakeFiles",
+            "_apkwork",
+            "tmp",
+            "Temp",
+            "tmp_*",
+            "claude_temp",
+            "临时文件",
+        ]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+        for letter in b'D'..=b'Z' {
+            let drive = format!("{}:", letter as char);
+            if drive == system_drive {
+                continue;
+            }
+            let root = PathBuf::from(format!(r"{drive}\"));
+            push_unique(root, &data_drive_exclusions);
+        }
+    }
+
+    result
 }
 
 fn normalize_path_slashes(path: &Path) -> String {
@@ -578,6 +719,26 @@ mod tests {
         assert!(is_excluded(
             drive,
             Path::new(r"C:\Users\admin\AppData\Local\Listrun\listrun.sqlite3-wal"),
+            &defaults
+        ));
+        assert!(is_excluded(
+            drive,
+            Path::new(r"C:\Program Files\LibreOffice\program\soffice.exe"),
+            &defaults
+        ));
+        assert!(is_excluded(
+            drive,
+            Path::new(r"C:\Users\admin\AppData\Roaming\Code\Cache\data"),
+            &defaults
+        ));
+        assert!(is_excluded(
+            drive,
+            Path::new(r"C:\projects\py\.venv\Lib\site-packages\pkg.py"),
+            &defaults
+        ));
+        assert!(is_excluded(
+            drive,
+            Path::new(r"C:\projects\rust\target\preview\app.exe"),
             &defaults
         ));
         // Nested source folders named `windows` must stay indexed.

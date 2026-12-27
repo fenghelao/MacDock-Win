@@ -326,6 +326,42 @@ pub fn remove_index_location(state: State<'_, AppState>, id: i64) -> AppResult<(
 }
 
 #[tauri::command]
+pub fn apply_recommended_index_locations(state: State<'_, AppState>) -> AppResult<usize> {
+    let system_drive = std::env::var("SystemDrive")
+        .unwrap_or_else(|_| "C:".to_owned())
+        .trim_end_matches(['\\', '/'])
+        .to_lowercase();
+    let system_root = format!(r"{system_drive}\");
+    let recommended = indexer::scanner::recommended_locations();
+    let count = {
+        let connection = state
+            .database
+            .lock()
+            .map_err(|_| crate::error::AppError::State("database lock poisoned".into()))?;
+        for location in crate::db::list_locations(&connection)? {
+            let normalized = format!(
+                r"{}\",
+                location.path.trim_end_matches(['\\', '/']).to_lowercase()
+            );
+            if normalized == system_root {
+                crate::db::remove_location(&connection, location.id)?;
+            }
+        }
+        for (path, patterns) in &recommended {
+            crate::db::upsert_location(&connection, &path.to_string_lossy(), patterns)?;
+        }
+        recommended.len()
+    };
+    let runtime = Arc::clone(&state.file_index);
+    std::thread::spawn(move || {
+        if let Err(error) = runtime.rescan_saved_locations() {
+            tracing::warn!(kind = error.kind(), message = %error, "recommended index refresh failed");
+        }
+    });
+    Ok(count)
+}
+
+#[tauri::command]
 pub fn execute_item_action(
     state: State<'_, AppState>,
     item_id: i64,

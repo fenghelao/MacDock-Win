@@ -484,7 +484,7 @@ export function SettingsPanel({
           </Group>
         )}
 
-        <Group title={t("settings.locations")}>
+        <Group title={t("settings.locations")} footer={t("settings.recommendedLocationsHint")}>
           <div className={styles.recovery}>
             <input
               className={styles.textField}
@@ -504,6 +504,13 @@ export function SettingsPanel({
             >
               {t("search.addDirectory")}
             </button>
+            <button
+              className="ios-button-plain"
+              type="button"
+              onClick={() => void invoke("apply_recommended_index_locations").then(onRefresh)}
+            >
+              {t("settings.recommendedLocations")}
+            </button>
           </div>
           {locationError && (
             <p className={styles.placeholder} role="alert">
@@ -519,16 +526,23 @@ export function SettingsPanel({
                   {location.status} ({location.indexed_count})
                 </small>
               </div>
-              <input
-                className={styles.textField}
+              <textarea
+                key={`${location.id}:${location.exclude_patterns.join("\n")}`}
+                className={styles.textArea}
+                rows={2}
                 aria-label={t("settings.exclusionsFor", { path: location.path })}
-                value={location.exclude_patterns.join("\n")}
-                onChange={(event) => {
-                  const patterns = event.currentTarget.value.split(/\r?\n/);
-                  void invoke("update_index_location_exclusions", {
-                    id: location.id,
-                    excludePatterns: patterns,
-                  });
+                defaultValue={location.exclude_patterns.join("\n")}
+                onBlur={(event) => {
+                  const patterns = event.currentTarget.value
+                    .split(/\r?\n/)
+                    .map((value) => value.trim())
+                    .filter(Boolean);
+                  if (patterns.join("\n") !== location.exclude_patterns.join("\n")) {
+                    void invoke("update_index_location_exclusions", {
+                      id: location.id,
+                      excludePatterns: patterns,
+                    }).then(onRefresh);
+                  }
                 }}
               />
               <div className={styles.locationActions}>
