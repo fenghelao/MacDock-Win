@@ -28,7 +28,9 @@
   --ios-green: #34c759;
   --ios-red: #ff3b30;
   --ios-orange: #ff9500;
-  --ios-material: rgba(246, 246, 248, 0.86);
+  --ios-material: rgba(246, 246, 248, 0.94);
+  --ios-window-radius: 16px;
+  --ios-window-border: inset 0 1px 0 rgba(255, 255, 255, 0.72), inset 0 0 0 1px rgba(0, 0, 0, 0.12);
   --ios-selection: rgba(0, 122, 255, 0.12);
   --ios-selection-strong: #007aff;
   --ios-thumb: #ffffff;
@@ -44,7 +46,7 @@
   font-size: 14px;
   letter-spacing: -0.01em;
   color: var(--ios-label);
-  background: var(--ios-bg);
+  background: transparent;
   color-scheme: light;
   -webkit-font-smoothing: antialiased;
 }
@@ -65,7 +67,8 @@
     --ios-green: #30d158;
     --ios-red: #ff453a;
     --ios-orange: #ff9f0a;
-    --ios-material: rgba(28, 28, 30, 0.88);
+    --ios-material: rgba(28, 28, 30, 0.94);
+    --ios-window-border: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 0 0 1px rgba(255, 255, 255, 0.1);
     --ios-selection: rgba(10, 132, 255, 0.24);
     --ios-selection-strong: #0a84ff;
     --ios-thumb: #ffffff;
@@ -88,7 +91,8 @@
   --ios-green: #30d158;
   --ios-red: #ff453a;
   --ios-orange: #ff9f0a;
-  --ios-material: rgba(28, 28, 30, 0.88);
+  --ios-material: rgba(28, 28, 30, 0.94);
+  --ios-window-border: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 0 0 1px rgba(255, 255, 255, 0.1);
   --ios-selection: rgba(10, 132, 255, 0.24);
   --ios-selection-strong: #0a84ff;
   --ios-thumb: #ffffff;
@@ -112,10 +116,7 @@ body,
   margin: 0;
   height: 100%;
   overflow: hidden;
-}
-
-body {
-  background: var(--ios-bg);
+  background: transparent;
 }
 
 button,

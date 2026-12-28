@@ -2,9 +2,12 @@
   display: flex;
   flex-direction: column;
   height: 100%;
+  border-radius: var(--ios-window-radius);
+  box-shadow: var(--ios-window-border);
   background: var(--ios-material);
   backdrop-filter: saturate(180%) blur(20px);
   color: var(--ios-label);
+  overflow: hidden;
 }
 
 .header {

@@ -4,6 +4,8 @@
   gap: 10px;
   height: 100%;
   padding: 10px 16px;
+  border-radius: 14px;
+  box-shadow: var(--ios-window-border);
   background: var(--ios-material);
   backdrop-filter: saturate(180%) blur(20px);
   color: var(--ios-label);
