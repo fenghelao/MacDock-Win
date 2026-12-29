@@ -1,16 +1,14 @@
 import { webviewInfo } from "./_tauri";
-import { emitTo, listen } from "@tauri-apps/api/event";
+import { emitTo } from "@tauri-apps/api/event";
 
-// important in case of unexpected crash like Out of Memory
-listen<string>(
-  "internal::liveness-ping",
-  () => {
-    emitTo(webviewInfo.rawLabel, "internal::liveness-pong");
-  },
-  {
-    target: {
-      kind: "WebviewWindow",
-      label: webviewInfo.rawLabel,
-    },
-  },
-);
+declare global {
+  interface Window {
+    __SEELEN_LIVENESS_PING__?: () => void;
+  }
+}
+
+// Invoked directly from Rust via webview.eval() so WebView reloads/recreations
+// never leave stale Tauri EventManager callback IDs behind.
+window.__SEELEN_LIVENESS_PING__ = () => {
+  void emitTo(webviewInfo.rawLabel, "internal::liveness-pong");
+};

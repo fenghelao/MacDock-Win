@@ -1,5 +1,5 @@
 use std::sync::{
-    LazyLock,
+    Arc, LazyLock,
     atomic::{AtomicBool, Ordering},
 };
 
@@ -23,19 +23,20 @@ use crate::{
 
 pub static WIDGET_MANAGER: LazyLock<WidgetManager> = LazyLock::new(WidgetManager::create);
 pub static GAME_MODE_ACTIVE: AtomicBool = AtomicBool::new(false);
+static RECONCILE_PENDING: AtomicBool = AtomicBool::new(false);
+static RECONCILE_RUNNING: AtomicBool = AtomicBool::new(false);
 
 pub struct WidgetManager {
     /// group of widgets instances by widget resource id
-    pub deployments: SyncHashMap<WidgetId, WidgetDeployment>,
+    pub deployments: SyncHashMap<WidgetId, Arc<WidgetDeployment>>,
 }
 
 impl WidgetManager {
     fn create() -> Self {
         let sub_id = MonitorManager::subscribe(|event| {
             if event == MonitorManagerEvent::ViewsChanged {
-                // A widget can be slow to create while Windows switches displays.
-                // Keep deployment lock waits off the display event dispatcher.
-                std::thread::spawn(|| WIDGET_MANAGER.reconcile().log_error());
+                crate::widgets::weg::SeelenWeg::request_taskbar_rehide();
+                WIDGET_MANAGER.request_reconcile();
             }
         });
         MonitorManager::set_event_handler_priority(&sub_id, 1);
@@ -58,12 +59,17 @@ impl WidgetManager {
         }
     }
 
+    pub fn deployment(&self, id: &WidgetId) -> Option<Arc<WidgetDeployment>> {
+        self.deployments.get(id, |deploy| Arc::clone(deploy))
+    }
+
+    pub fn all_deployments(&self) -> Vec<Arc<WidgetDeployment>> {
+        self.deployments.values()
+    }
+
     pub fn is_ready(&self, label: &WidgetWebviewLabel) -> bool {
-        self.deployments
-            .get(&label.widget_id, |deploy| {
-                deploy.pods.any(|(key, pod)| key == label && pod.is_ready())
-            })
-            .unwrap_or(false)
+        self.deployment(&label.widget_id)
+            .is_some_and(|deploy| deploy.pods.any(|(key, pod)| key == label && pod.is_ready()))
     }
 
     pub fn docks_are_ready(&self, require_visible: bool) -> bool {
@@ -79,32 +85,31 @@ impl WidgetManager {
             return false;
         }
         let widget_id = WidgetId::known_weg();
-        self.deployments
-            .get(&widget_id, |deployment| {
-                connected.iter().all(|monitor_id| {
-                    state.is_widget_enable_on_monitor(&widget_id, monitor_id)
-                        && deployment.pods.any(|(label, pod)| {
-                            label.monitor_id.as_ref() == Some(monitor_id)
-                                && pod.dock_is_ready(require_visible)
-                        })
-                })
+        self.deployment(&widget_id).is_some_and(|deployment| {
+            connected.iter().all(|monitor_id| {
+                state.is_widget_enable_on_monitor(&widget_id, monitor_id)
+                    && deployment.pods.any(|(label, pod)| {
+                        label.monitor_id.as_ref() == Some(monitor_id)
+                            && pod.dock_is_ready(require_visible)
+                    })
             })
-            .unwrap_or(false)
+        })
     }
 
     pub fn set_status(&self, label: &WidgetWebviewLabel, status: WidgetStatus) {
-        self.deployments.get(&label.widget_id, |deploy| {
+        if let Some(deploy) = self.deployment(&label.widget_id) {
             deploy.pods.get(label, |instance| {
                 instance.set_status(status);
             });
-        });
+        }
     }
 
     pub fn suspend_all(&self) {
         GAME_MODE_ACTIVE.store(true, Ordering::Release);
-        self.deployments.for_each(|(_, deploy)| {
-            deploy.pods.clear();
-        });
+        for deploy in self.all_deployments() {
+            let pods = deploy.pods.take();
+            drop(pods);
+        }
     }
 
     pub fn resume_all(&self) -> Result<()> {
@@ -112,10 +117,25 @@ impl WidgetManager {
         self.reconcile()
     }
 
+    pub fn request_reconcile(&self) {
+        self.reconcile().log_error();
+    }
+
     pub fn reconcile(&self) -> Result<()> {
-        // remove deleted resources
-        self.deployments
-            .retain(|(key, _)| RESOURCES.widgets.contains_sync(key));
+        // remove deleted resources (drop removed deployments outside the map lock)
+        let mut removed = Vec::new();
+        self.deployments.with_lock(|map| {
+            let to_remove: Vec<WidgetId> = map
+                .keys()
+                .filter(|key| !RESOURCES.widgets.contains_sync(*key))
+                .cloned()
+                .collect();
+            for key in to_remove {
+                if let Some(deploy) = map.remove(&key) {
+                    removed.push(deploy);
+                }
+            }
+        });
 
         let mut filtered = Vec::new();
         RESOURCES.widgets.iter_sync(|k, w| {
@@ -128,42 +148,74 @@ impl WidgetManager {
         let state = FULL_STATE.load();
         for (id, widget) in filtered {
             if !state.is_widget_enabled(&id) {
-                self.deployments.remove(&id);
+                if let Some(deploy) = self.deployments.remove(&id) {
+                    removed.push(deploy);
+                }
                 continue;
             }
 
             if !self.deployments.contains_key(&id) {
                 self.deployments
-                    .upsert(id.clone(), WidgetDeployment::new(widget));
+                    .upsert(id.clone(), Arc::new(WidgetDeployment::new(widget)));
             }
         }
+        drop(removed);
 
-        // lazy creation of webviews to reduce startup time
+        Self::spawn_reconcile_worker();
+        Ok(())
+    }
+
+    fn spawn_reconcile_worker() {
+        RECONCILE_PENDING.store(true, Ordering::Release);
+        if RECONCILE_RUNNING
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_err()
+        {
+            return;
+        }
+
         std::thread::spawn(|| {
-            fn reconcile(deployment: &WidgetDeployment) {
+            fn reconcile_deployment(deployment: &WidgetDeployment) {
                 deployment.reconcile();
                 if !deployment.definition.lazy && !GAME_MODE_ACTIVE.load(Ordering::Acquire) {
                     deployment.start_all_webviews();
                 }
             }
 
-            // More visual widgets load first
-            for priority in [
-                WidgetId::known_wall(),
-                WidgetId::known_toolbar(),
-                WidgetId::known_weg(),
-            ] {
-                WIDGET_MANAGER.deployments.get(&priority, |deployment| {
-                    reconcile(deployment);
-                });
+            loop {
+                while RECONCILE_PENDING.swap(false, Ordering::AcqRel) {
+                    let priority_ids = [
+                        WidgetId::known_wall(),
+                        WidgetId::known_toolbar(),
+                        WidgetId::known_weg(),
+                    ];
+
+                    // More visual widgets load first
+                    for priority in &priority_ids {
+                        if let Some(deployment) = WIDGET_MANAGER.deployment(priority) {
+                            reconcile_deployment(&deployment);
+                        }
+                    }
+
+                    // All other widgets, with zero lock held on WIDGET_MANAGER.deployments
+                    for deployment in WIDGET_MANAGER.all_deployments() {
+                        if !priority_ids.contains(&deployment.definition.id) {
+                            reconcile_deployment(&deployment);
+                        }
+                    }
+                }
+
+                RECONCILE_RUNNING.store(false, Ordering::Release);
+                if !RECONCILE_PENDING.load(Ordering::Acquire) {
+                    break;
+                }
+                if RECONCILE_RUNNING
+                    .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+                    .is_err()
+                {
+                    break;
+                }
             }
-
-            // All other widgets
-            WIDGET_MANAGER.deployments.for_each(|(_, deployment)| {
-                reconcile(deployment);
-            });
         });
-
-        Ok(())
     }
 }

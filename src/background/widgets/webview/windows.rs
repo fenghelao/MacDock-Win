@@ -215,26 +215,24 @@ pub fn simulate_memory_pressure(webview: &tauri::WebviewWindow) {
             // crate version (0.61) which is semver-incompatible with the one this project
             // depends on directly (0.62.2), so their `PCWSTR` types don't unify. Must go
             // through webview2-com's own string helper, built against its own `windows`.
-            let result =
-                webview2_com::CallDevToolsProtocolMethodCompletedHandler::wait_for_async_operation(
-                    Box::new(move |handler| unsafe {
-                        let method = webview2_com::CoTaskMemPWSTR::from(
-                            "Memory.simulatePressureNotification",
-                        );
-                        let params = webview2_com::CoTaskMemPWSTR::from(r#"{"level":"critical"}"#);
-                        core_webview
-                            .CallDevToolsProtocolMethod(
-                                *method.as_ref().as_pcwstr(),
-                                *params.as_ref().as_pcwstr(),
-                                &handler,
-                            )
-                            .map_err(webview2_com::Error::WindowsError)
-                    }),
-                    Box::new(|error_code, _result| error_code),
-                );
-
-            if let Err(err) = result {
-                log::warn!("Memory.simulatePressureNotification failed: {err:?}");
+            let handler = webview2_com::CallDevToolsProtocolMethodCompletedHandler::create(
+                Box::new(|error_code, _result| {
+                    if let Err(err) = error_code {
+                        log::debug!("Memory.simulatePressureNotification failed: {err:?}");
+                    }
+                    Ok(())
+                }),
+            );
+            let method = webview2_com::CoTaskMemPWSTR::from("Memory.simulatePressureNotification");
+            let params = webview2_com::CoTaskMemPWSTR::from(r#"{"level":"critical"}"#);
+            if let Err(err) = unsafe {
+                core_webview.CallDevToolsProtocolMethod(
+                    *method.as_ref().as_pcwstr(),
+                    *params.as_ref().as_pcwstr(),
+                    &handler,
+                )
+            } {
+                log::debug!("Memory.simulatePressureNotification dispatch failed: {err:?}");
             }
         })
         .log_error();

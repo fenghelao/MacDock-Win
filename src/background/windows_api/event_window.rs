@@ -36,7 +36,6 @@ use crate::{
     event_manager,
     platform::{session, shell},
     utils::spawn_named_thread,
-    widgets::manager::WIDGET_MANAGER,
 };
 
 use super::WindowsApi;
@@ -172,14 +171,7 @@ impl BgWindowProc {
         let previous = session::set_interactive(is_interactive);
         if !previous && is_interactive {
             crate::system_modules::monitors::MonitorManager::request_refresh_after_resume();
-            // reload all pods webviews on session resume
-            std::thread::spawn(move || {
-                WIDGET_MANAGER.deployments.for_each(|(_, deployment)| {
-                    deployment.pods.for_each(|(_, pod)| {
-                        pod.soft_restart();
-                    });
-                });
-            });
+            crate::widgets::weg::SeelenWeg::request_taskbar_rehide();
         }
         Ok(())
     }

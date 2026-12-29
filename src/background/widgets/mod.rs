@@ -75,11 +75,11 @@ fn trigger_widget_inner(
                 return Err("Instance id is required for multiple instance widgets".into());
             };
 
-            WIDGET_MANAGER.deployments.get(&payload.id, |container| {
-                if !container.pods.contains_key(&label) {
-                    container.create_runtime_instance(instance_id, owner_hwnd);
-                }
-            });
+            if let Some(container) = WIDGET_MANAGER.deployment(&payload.id)
+                && !container.pods.contains_key(&label)
+            {
+                container.create_runtime_instance(instance_id, owner_hwnd);
+            }
         }
     }
 
@@ -105,9 +105,9 @@ fn trigger_widget_inner(
         log::trace!("Trigger postponed, because widget instance is not ready: {label}");
         PENDING_TRIGGERS.upsert(label.clone(), payload);
 
-        WIDGET_MANAGER.deployments.get(&label.widget_id, |c| {
+        if let Some(c) = WIDGET_MANAGER.deployment(&label.widget_id) {
             c.start_webview(&label);
-        });
+        }
         return Ok(());
     }
 
@@ -168,23 +168,51 @@ fn widget_data_dir(webview: &tauri::WebviewWindow) -> Result<PathBuf> {
 }
 
 pub fn notify_widget_statuses_change() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static STATUS_NOTIFY_PENDING: AtomicBool = AtomicBool::new(false);
+    static STATUS_NOTIFY_RUNNING: AtomicBool = AtomicBool::new(false);
+
+    STATUS_NOTIFY_PENDING.store(true, Ordering::Release);
+    if STATUS_NOTIFY_RUNNING
+        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        return;
+    }
+
     std::thread::spawn(|| {
-        let mut result = Vec::new();
-        WIDGET_MANAGER.deployments.for_each(|(_, deployment)| {
-            deployment.pods.for_each(|(_, pod)| {
-                result.push(WidgetDebugInfo {
-                    label: pod.label.raw.clone(),
-                    widget_id: pod.label.widget_id.to_string(),
-                    monitor_id: pod.label.monitor_id.as_ref().map(|m| m.to_string()),
-                    instance_id: pod.label.instance_id.map(|id| id.to_string()),
-                    status: *pod.status(),
-                    webview_window_id: pod
-                        .hwnd()
-                        .map(|h| crate::platform::window::Window::from(h).id()),
-                });
-            });
-        });
-        emit_to_webviews(SeelenEvent::WidgetDebugInfoChanged, result);
+        loop {
+            while STATUS_NOTIFY_PENDING.swap(false, Ordering::AcqRel) {
+                std::thread::sleep(std::time::Duration::from_millis(40));
+                let mut result = Vec::new();
+                for deployment in WIDGET_MANAGER.all_deployments() {
+                    deployment.pods.for_each(|(_, pod)| {
+                        result.push(WidgetDebugInfo {
+                            label: pod.label.raw.clone(),
+                            widget_id: pod.label.widget_id.to_string(),
+                            monitor_id: pod.label.monitor_id.as_ref().map(|m| m.to_string()),
+                            instance_id: pod.label.instance_id.map(|id| id.to_string()),
+                            status: *pod.status(),
+                            webview_window_id: pod
+                                .hwnd()
+                                .map(|h| crate::platform::window::Window::from(h).id()),
+                        });
+                    });
+                }
+                emit_to_webviews(SeelenEvent::WidgetDebugInfoChanged, result);
+            }
+
+            STATUS_NOTIFY_RUNNING.store(false, Ordering::Release);
+            if !STATUS_NOTIFY_PENDING.load(Ordering::Acquire) {
+                break;
+            }
+            if STATUS_NOTIFY_RUNNING
+                .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+                .is_err()
+            {
+                break;
+            }
+        }
     });
 }
 
@@ -320,7 +348,7 @@ impl crate::tauri_handlers::Handlers {
 
     pub fn debug_get_widgets_statuses() -> Vec<WidgetDebugInfo> {
         let mut result = Vec::new();
-        WIDGET_MANAGER.deployments.for_each(|(_, deployment)| {
+        for deployment in WIDGET_MANAGER.all_deployments() {
             deployment.pods.for_each(|(_, pod)| {
                 result.push(WidgetDebugInfo {
                     label: pod.label.raw.clone(),
@@ -333,7 +361,7 @@ impl crate::tauri_handlers::Handlers {
                         .map(|h| crate::platform::window::Window::from(h).id()),
                 });
             });
-        });
+        }
         result
     }
 

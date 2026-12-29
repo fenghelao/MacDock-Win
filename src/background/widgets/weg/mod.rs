@@ -23,6 +23,7 @@ static REHIDE_REQUESTED: AtomicBool = AtomicBool::new(false);
 static TASKBAR_MONITOR_STOPPED: AtomicBool = AtomicBool::new(false);
 const TASKBAR_CHECK_INTERVAL: Duration = Duration::from_millis(500);
 const TASKBAR_VISIBILITY_CHECK_INTERVAL: Duration = Duration::from_secs(2);
+const UNREADY_RESTORE_GRACE_TICKS: u8 = 6; // 3s grace during transient display-switch Dock reload
 
 pub struct SeelenWeg {}
 
@@ -41,9 +42,12 @@ impl SeelenWeg {
     //
     pub fn monitor_native_taskbar() {
         get_tokio_handle().spawn(async {
+            use futures::FutureExt;
+
             let mut interval = tokio::time::interval(TASKBAR_CHECK_INTERVAL);
             interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             let mut replaced = None;
+            let mut unready_ticks = 0u8;
             let mut logged_ipc_warning = false;
             let mut next_visibility_check = tokio::time::Instant::now();
             loop {
@@ -51,44 +55,60 @@ impl SeelenWeg {
                 if TASKBAR_MONITOR_STOPPED.load(Ordering::Acquire) {
                     return;
                 }
-                let rehide = REHIDE_REQUESTED.swap(false, Ordering::AcqRel);
-                // A Dock may intentionally hide itself in fullscreen after taking over.
-                let ready = WIDGET_MANAGER.docks_are_ready(replaced != Some(true));
-                // A service restart or Explorer can leave the taskbar shown without a show event.
-                let now = tokio::time::Instant::now();
-                let taskbar_visible =
-                    if ready && replaced == Some(true) && now >= next_visibility_check {
-                        next_visibility_check = now + TASKBAR_VISIBILITY_CHECK_INTERVAL;
-                        imp::has_visible_native_taskbar()
-                    } else {
-                        false
-                    };
-                let Some(action) =
-                    native_taskbar_action(replaced, ready, rehide || taskbar_visible)
-                else {
-                    continue;
-                };
-                match ServiceIpc::send(action).await {
-                    Ok(()) => {
-                        replaced = Some(ready);
-                        logged_ipc_warning = false;
-                    }
-                    Err(error) => {
-                        if TASKBAR_MONITOR_STOPPED.load(Ordering::Acquire)
-                            || !ServicePipe::is_running()
-                        {
-                            log::debug!(
-                                "Skipping taskbar visibility update while service pipe is unavailable: {error}"
-                            );
-                        } else if !logged_ipc_warning {
-                            log::warn!("Failed to update Windows taskbar visibility: {error}");
-                            logged_ipc_warning = true;
+                let step = std::panic::AssertUnwindSafe(async {
+                    let rehide = REHIDE_REQUESTED.swap(false, Ordering::AcqRel);
+                    // A Dock may intentionally hide itself in fullscreen after taking over.
+                    let ready = WIDGET_MANAGER.docks_are_ready(replaced != Some(true));
+                    let grace_eligible = FULL_STATE.load().is_weg_enabled()
+                        && !crate::widgets::manager::GAME_MODE_ACTIVE.load(Ordering::Acquire);
+                    // A service restart or Explorer can leave the taskbar shown without a show event.
+                    let now = tokio::time::Instant::now();
+                    let taskbar_visible =
+                        if ready && replaced == Some(true) && now >= next_visibility_check {
+                            next_visibility_check = now + TASKBAR_VISIBILITY_CHECK_INTERVAL;
+                            imp::has_visible_native_taskbar()
                         } else {
-                            log::debug!(
-                                "Failed to update Windows taskbar visibility (repeated): {error}"
-                            );
+                            false
+                        };
+                    let (next_unready, action) = next_taskbar_step(
+                        replaced,
+                        ready,
+                        rehide || taskbar_visible,
+                        unready_ticks,
+                        grace_eligible,
+                    );
+                    unready_ticks = next_unready;
+                    let Some(action) = action else {
+                        return;
+                    };
+                    match ServiceIpc::send(action).await {
+                        Ok(()) => {
+                            replaced = Some(ready);
+                            logged_ipc_warning = false;
+                        }
+                        Err(error) => {
+                            if TASKBAR_MONITOR_STOPPED.load(Ordering::Acquire)
+                                || !ServicePipe::is_running()
+                            {
+                                log::debug!(
+                                    "Skipping taskbar visibility update while service pipe is unavailable: {error}"
+                                );
+                            } else if !logged_ipc_warning {
+                                log::warn!("Failed to update Windows taskbar visibility: {error}");
+                                logged_ipc_warning = true;
+                            } else {
+                                log::debug!(
+                                    "Failed to update Windows taskbar visibility (repeated): {error}"
+                                );
+                            }
                         }
                     }
+                })
+                .catch_unwind()
+                .await;
+
+                if let Err(payload) = step {
+                    log::error!("Taskbar monitor iteration panicked (recovering): {payload:?}");
                 }
             }
         });
@@ -99,13 +119,31 @@ impl SeelenWeg {
         ServicePipe::request_sync(SvcAction::RestoreNativeTaskbar)
     }
 
-    fn request_taskbar_rehide() {
+    pub(crate) fn request_taskbar_rehide() {
         REHIDE_REQUESTED.store(true, Ordering::Release);
     }
 
     /// Apps pinned to the native taskbar of the OS, used to import them on the first run.
     pub fn native_pinned_apps() -> Result<Vec<WegItemData>> {
         imp::native_pinned_apps()
+    }
+}
+
+fn next_taskbar_step(
+    replaced: Option<bool>,
+    ready: bool,
+    rehide: bool,
+    unready_ticks: u8,
+    grace_eligible: bool,
+) -> (u8, Option<SvcAction>) {
+    if ready {
+        return (0, native_taskbar_action(replaced, true, rehide));
+    }
+    let next_ticks = unready_ticks.saturating_add(1);
+    if replaced == Some(true) && grace_eligible && next_ticks < UNREADY_RESTORE_GRACE_TICKS {
+        (next_ticks, None)
+    } else {
+        (next_ticks, native_taskbar_action(replaced, false, rehide))
     }
 }
 
@@ -143,5 +181,25 @@ mod tests {
             ));
         }
         assert!(native_taskbar_action(Some(true), true, false).is_none());
+    }
+
+    #[test]
+    fn brief_dock_recreation_waits_grace_window_before_restoring_native_taskbar() {
+        let mut ticks = 0;
+        for _ in 1..UNREADY_RESTORE_GRACE_TICKS {
+            let (next, action) = next_taskbar_step(Some(true), false, false, ticks, true);
+            ticks = next;
+            assert!(action.is_none());
+        }
+        let (next, action) = next_taskbar_step(Some(true), false, false, ticks, true);
+        assert_eq!(next, UNREADY_RESTORE_GRACE_TICKS);
+        assert!(matches!(action, Some(SvcAction::RestoreNativeTaskbar)));
+    }
+
+    #[test]
+    fn game_mode_or_disabled_dock_restores_native_taskbar_immediately() {
+        let (next, action) = next_taskbar_step(Some(true), false, false, 0, false);
+        assert_eq!(next, 1);
+        assert!(matches!(action, Some(SvcAction::RestoreNativeTaskbar)));
     }
 }
