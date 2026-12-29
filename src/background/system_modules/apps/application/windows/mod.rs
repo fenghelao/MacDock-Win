@@ -10,7 +10,7 @@ use crate::{
     error::Result,
     platform::{
         hook::{HookManager, WindowEvent},
-        window::{Window, WindowsWindowExt},
+        window::{Window, WindowsWindowExt, WorkAreaConstrainMode},
     },
     system_modules::apps::domain::{AppsSysEvent, AppsSystem, WindowChange},
     utils::{lock_free::TracedMutex, spawn_named_thread},
@@ -42,7 +42,9 @@ impl AppsSystem for WindowsApps {
         let mut windows = Vec::new();
         for window in Window::enumerate().unwrap_or_default() {
             if window.is_interactable_and_not_hidden() && self.known.insert(&window) {
-                window.clamp_frameless_maximized_to_work_area(false);
+                window.constrain_to_work_area(WorkAreaConstrainMode::FitWorkArea {
+                    expand_maximized: false,
+                });
                 windows.push(window.snapshot());
             }
         }
@@ -181,7 +183,9 @@ impl KnownWindows {
         }
         for window in Window::enumerate().unwrap_or_default() {
             if window.is_interactable_and_not_hidden() {
-                window.clamp_frameless_maximized_to_work_area(false);
+                window.constrain_to_work_area(WorkAreaConstrainMode::FitWorkArea {
+                    expand_maximized: false,
+                });
                 self.add(&window, on_event);
             }
         }
@@ -223,6 +227,7 @@ impl KnownWindows {
                 }
             }
             WindowEvent::Destroyed => {
+                Window::clear_constrain_attempt(window.handle());
                 WindowBadges::instance().remove(window.handle());
                 if is_interactable {
                     self.drop_window(&window, on_event);
@@ -231,18 +236,25 @@ impl KnownWindows {
             _ => {}
         }
 
-        if is_interactable
-            && matches!(
-                event,
+        if is_interactable {
+            match event {
                 WindowEvent::Created
-                    | WindowEvent::Shown
-                    | WindowEvent::Uncloaked
-                    | WindowEvent::StateChanged
-                    | WindowEvent::RectChanged
-                    | WindowEvent::Unminimized
-            )
-        {
-            window.clamp_frameless_maximized_to_work_area(false);
+                | WindowEvent::Shown
+                | WindowEvent::Uncloaked
+                | WindowEvent::StateChanged
+                | WindowEvent::Unminimized => {
+                    window.constrain_to_work_area(WorkAreaConstrainMode::FitWorkArea {
+                        expand_maximized: false,
+                    });
+                }
+                WindowEvent::RectChanged | WindowEvent::ForegroundRectChanged => {
+                    window.constrain_to_work_area(WorkAreaConstrainMode::OnProgrammaticRectChange);
+                }
+                WindowEvent::MoveSizeEnded => {
+                    window.constrain_to_work_area(WorkAreaConstrainMode::KeepTitlebarAccessible);
+                }
+                _ => {}
+            }
         }
 
         if is_interactable && let Some(change) = window_change(event, &window) {

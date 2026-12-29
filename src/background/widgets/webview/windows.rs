@@ -149,7 +149,11 @@ pub fn register_app_bar(
         }
     }
     app_bar.set_pos();
-    crate::platform::window::Window::clamp_all_frameless_maximized_windows(true);
+    crate::platform::window::Window::constrain_all_windows_to_work_area(
+        crate::platform::window::WorkAreaConstrainMode::FitWorkArea {
+            expand_maximized: true,
+        },
+    );
     Ok(())
 }
 
@@ -158,7 +162,11 @@ pub fn unregister_app_bar(webview: &tauri::WebviewWindow) -> Result<()> {
     let addr = app_bar.hwnd().0 as isize;
     app_bar.remove();
     REGISTERED_BARS.lock().retain(|x| *x != addr);
-    crate::platform::window::Window::clamp_all_frameless_maximized_windows(true);
+    crate::platform::window::Window::constrain_all_windows_to_work_area(
+        crate::platform::window::WorkAreaConstrainMode::FitWorkArea {
+            expand_maximized: true,
+        },
+    );
     Ok(())
 }
 

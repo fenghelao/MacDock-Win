@@ -37,6 +37,11 @@ impl WidgetManager {
             if event == MonitorManagerEvent::ViewsChanged {
                 crate::widgets::weg::SeelenWeg::request_taskbar_rehide();
                 WIDGET_MANAGER.request_reconcile();
+                crate::platform::window::Window::constrain_all_windows_to_work_area(
+                    crate::platform::window::WorkAreaConstrainMode::FitWorkArea {
+                        expand_maximized: true,
+                    },
+                );
             }
         });
         MonitorManager::set_event_handler_priority(&sub_id, 1);

@@ -25,7 +25,8 @@ use windows::{
                 HWND_BOTTOM, HWND_NOTOPMOST, HWND_TOP, HWND_TOPMOST, SET_WINDOW_POS_FLAGS,
                 SHOW_WINDOW_CMD, SW_FORCEMINIMIZE, SW_HIDE, SW_MAXIMIZE, SW_MINIMIZE, SW_NORMAL,
                 SW_RESTORE, SW_SHOW, SW_SHOWNOACTIVATE, SWP_ASYNCWINDOWPOS, SWP_NOOWNERZORDER,
-                WM_CLOSE, WS_CAPTION, WS_EX_TOPMOST, WS_MAXIMIZEBOX, WS_SIZEBOX, WS_THICKFRAME,
+                WM_CLOSE, WS_CAPTION, WS_CHILD, WS_EX_TOPMOST, WS_MAXIMIZEBOX, WS_MINIMIZEBOX,
+                WS_SIZEBOX, WS_THICKFRAME,
             },
         },
     },
@@ -43,7 +44,7 @@ use crate::{
     windows_api::{WindowsApi, types::AppUserModelId},
 };
 
-use super::{Window, WindowState};
+use super::{Window, WindowState, WindowWorkAreaKind};
 
 static APP_FRAME_HOST_PATH: LazyLock<PathBuf> = LazyLock::new(|| {
     WindowsApi::known_folder(FOLDERID_System)
@@ -198,18 +199,38 @@ impl NativeWindow {
         }
     }
 
-    pub fn is_frameless_maximized_candidate(&self) -> bool {
-        if !self.is_window() || !self.is_visible() || self.is_minimized() || !self.is_maximized() {
-            return false;
+    pub(super) fn work_area_constrain_kind(&self) -> Option<WindowWorkAreaKind> {
+        if !self.is_window()
+            || !self.is_visible()
+            || self.is_minimized()
+            || self.is_desktop()
+            || self.process().is_seelen()
+        {
+            return None;
         }
         let styles = WindowsApi::get_styles(self.0);
-        if !styles.contains(WS_THICKFRAME)
-            || !styles.contains(WS_MAXIMIZEBOX)
-            || styles.contains(WS_CAPTION)
-        {
-            return false;
+        if styles.contains(WS_CHILD) {
+            return None;
         }
-        !self.is_fullscreen()
+        let has_app_chrome = styles.contains(WS_THICKFRAME)
+            || styles.contains(WS_CAPTION)
+            || styles.contains(WS_MINIMIZEBOX)
+            || styles.contains(WS_MAXIMIZEBOX);
+        if !has_app_chrome || self.is_fullscreen() {
+            return None;
+        }
+        if self.is_maximized() {
+            if !styles.contains(WS_THICKFRAME) || !styles.contains(WS_MAXIMIZEBOX) {
+                return None;
+            }
+            Some(WindowWorkAreaKind::Maximized {
+                frameless: !styles.contains(WS_CAPTION),
+            })
+        } else {
+            Some(WindowWorkAreaKind::Unmaximized {
+                resizable: styles.contains(WS_THICKFRAME),
+            })
+        }
     }
 
     pub fn set_rect(&self, rect: &Rect) -> Result<()> {
